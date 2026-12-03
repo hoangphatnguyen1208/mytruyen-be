@@ -60,8 +60,8 @@ services:
     f2-ranker:
         image: mytruyen-f2-ranker:20261203
         build:
-            context: deploy/f2-search
-            dockerfile: Dockerfile.ranker
+            context: services/f2llm
+            dockerfile: Dockerfile
         restart: unless-stopped
         environment:
             CATALOG_DSN: ${POSTGRES_URL:?}

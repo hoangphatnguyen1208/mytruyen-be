@@ -17,8 +17,8 @@ jobs:
             file: Dockerfile
             prefix: ""
           - name: ranker
-            context: deploy/f2-search
-            file: deploy/f2-search/Dockerfile.ranker
+            context: services/f2llm
+            file: services/f2llm/Dockerfile
             prefix: f2-ranker-
     steps:
       - uses: actions/checkout@v4

@@ -2,10 +2,24 @@
 
 Frontend gọi `GET /api/v1/search/embedding?query=...&page=1&limit=10`. Backend chuyển câu tìm kiếm đến dịch vụ nội bộ `f2-ranker:8090/rank`. Tại đây, F2LLM chạy trên CPU, tạo vector cho câu hỏi rồi dùng pgvector để xếp hạng truyện theo khoảng cách cosine. Dịch vụ trả về các ID theo thứ tự và tổng số truyện đã lập chỉ mục. Backend lấy thông tin từng truyện và trả kết quả cho frontend.
 
+### Giao tiếp nội bộ
+
+- Backend gọi HTTP `GET /rank` với `query`, `page` và `limit`. Kết quả gồm `ids` theo thứ tự liên quan và `total`. Tìm kiếm cần kết quả ngay trong cùng request, nên HTTP phù hợp ở đây.
+- Docker dùng `GET /ready` để kiểm tra khả năng truy cập cơ sở dữ liệu của dịch vụ. Cổng 8090 chỉ phục vụ trên mạng Docker nội bộ.
+- Khi import truyện, backend hoặc crawler chỉ cần commit giao dịch. Consumer trên RabbitMQ đảm nhiệm phần tạo vector nền.
+
+### Vị trí mã nguồn
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `services/f2llm/` | HTTP API, model encoder, consumer RabbitMQ và Dockerfile của dịch vụ. |
+| `tools/f2_catalog/` | Công cụ tính vector, xuất và nạp danh mục theo lô. Từ thư mục gốc repo, chạy `python -m tools.f2_catalog.build_seed --help` để xem tham số. |
+| `deploy/f2-search/` | Script phát hành và kiểm tra API, cấu hình triển khai và SQL mà migration sử dụng. |
+
 ### Khi ứng dụng đang chạy
 
 - `encoder.py` chạy model F2LLM-v2-80M bản INT8.
-- `service.py` cung cấp hai endpoint nội bộ. `GET /rank` xếp hạng truyện và `GET /ready` kiểm tra dịch vụ. Tiến trình này cũng tự cập nhật vector khi tên truyện, tác giả hoặc phần giới thiệu thay đổi.
+- `api.py` cung cấp hai endpoint nội bộ. `GET /rank` xếp hạng truyện và `GET /ready` kiểm tra dịch vụ. Tiến trình này cũng tự cập nhật vector khi tên truyện, tác giả hoặc phần giới thiệu thay đổi.
 - `schema.sql` định nghĩa bảng PostgreSQL `mytruyen_search.book_embedding` để lưu vector 320 chiều của mỗi truyện.
 
 ### Từ giao dịch import đến vector

@@ -14,9 +14,9 @@ from alembic.operations import Operations
 from sqlalchemy import create_engine
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "deploy/f2-search"))
+sys.path.insert(0, str(ROOT))
 os.environ["EMBEDDING_QUEUE"] = f"test.mytruyen.embedding.{uuid4().hex}"
-from embedding_jobs import QUEUE, run_jobs
+from services.f2llm.embedding_jobs import QUEUE, run_jobs
 
 DSN = os.environ["TEST_CATALOG_DSN"]
 VECTOR = "[" + ",".join(["1"] * 320) + "]"

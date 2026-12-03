@@ -6,7 +6,7 @@ import os
 import sqlite3
 import time
 
-from encoder import Encoder, fingerprint
+from services.f2llm.encoder import Encoder, fingerprint
 
 
 def main():

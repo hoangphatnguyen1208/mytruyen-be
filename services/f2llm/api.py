@@ -5,8 +5,8 @@ from contextlib import asynccontextmanager, suppress
 
 import asyncpg
 from fastapi import FastAPI, Query
-from encoder import Encoder, INSTRUCTION
-from embedding_jobs import run_jobs
+from .encoder import Encoder, INSTRUCTION
+from .embedding_jobs import run_jobs
 
 VISIBLE = """ FROM mytruyen_search.book_embedding e JOIN public.book b ON b.id=e.book_id WHERE b.published """
 def literal(vector):
