@@ -16,7 +16,7 @@ from sqlalchemy import create_engine
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["EMBEDDING_QUEUE"] = f"test.mytruyen.embedding.{uuid4().hex}"
-from services.f2llm.embedding_jobs import QUEUE, run_jobs
+from f2llm.src.jobs import QUEUE, run_jobs
 
 DSN = os.environ["TEST_CATALOG_DSN"]
 VECTOR = "[" + ",".join(["1"] * 320) + "]"
@@ -55,7 +55,7 @@ async def check():
         calls.append(document)
         return VECTOR
 
-    task = asyncio.create_task(run_jobs(pool, encode))
+    task = asyncio.create_task(run_jobs(pool, encode, os.environ["RABBITMQ_URL"]))
     async def caught_up():
         for _ in range(100):
             remaining = await pool.fetchval("""

@@ -1,48 +1,61 @@
-# Install the two images built by CI after the initial catalog switch.
+# Executed from the uploaded release directory by GitHub Actions.
 set -euo pipefail
-sha=${1:?commit SHA required}
-[[ "$sha" =~ ^[0-9a-f]{40}$ ]]
-repo=hoangphat120805/mytruyen-be
+service=${1:?}
+sha=${2:?}
+run=${3:?}
+[[ "$sha" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[0-9]+$ ]]
+case "$service" in
+  mytruyen-be) key=MYTRUYEN_API_IMAGE; prefix="" ;;
+  f2-ranker) key=MYTRUYEN_F2_IMAGE; prefix=f2-ranker- ;;
+  *) exit 2 ;;
+esac
+release=$PWD
+image="hoangphat120805/mytruyen-be:$prefix$sha"
 cd "$HOME/mytruyen-be"
-test -s docker-compose.override.yml
-api="$repo:$sha"
-ranker="$repo:f2-ranker-$sha"
-docker pull "$api"
-docker pull "$ranker"
-for img in "$api" "$ranker"; do
- test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$img")" = "$sha"
-done
-exec 8>.f2-deploy.lock
+docker pull "$image"
+test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$sha"
+exec 8>.release.lock
 flock 8
-dir=$(mktemp -d)
-trap 'rm -f "$dir/previous" "$dir/next" "$dir/probe.py"; rmdir "$dir"' EXIT
-cp docker-compose.override.yml "$dir/previous"
-docker run --rm --entrypoint cat "$api" /app/deploy/f2-search/probe.py > "$dir/probe.py"
-awk -v api="$api" -v ranker="$ranker" '
- /^  [^ ]+:/ {service=$1}
- /^      RABBITMQ_URL:/ && service=="f2-ranker:" {next}
- /^      CATALOG_DSN:/ && service=="f2-ranker:" {print; print "      RABBITMQ_URL: ${RABBITMQ_URL:?}"; mq++; next}
- /^    image:/ && service=="mytruyen-be:" {$0="    image: "api; a++}
- /^    image:/ && service=="f2-ranker:" {$0="    image: "ranker; r++}
- {print}
- END {if(a!=1 || r!=1 || mq!=1) exit 1}
-' "$dir/previous" > "$dir/next"
-docker compose -f docker-compose.yml -f "$dir/next" config --quiet
-docker compose -f docker-compose.yml -f "$dir/next" run --rm -T --no-deps mytruyen-be alembic upgrade head
-apply() {
- install -m 600 "$1" .f2-override.next
- mv .f2-override.next docker-compose.override.yml
- docker compose up -d --wait --wait-timeout 90 --no-deps --pull never f2-ranker || return 1
- docker compose up -d --no-deps --pull never mytruyen-be || return 1
- for _ in $(seq 1 30); do
-   if curl -fsS --max-time 4 'http://127.0.0.1:8000/api/v1/search/embedding?query=truyen&limit=1' -o /dev/null; then return 0; fi
-   sleep 2
- done
- return 1
+last=$(cat ".$service.run" 2>/dev/null || echo 0)
+if (( run < last )); then echo "A newer release is active"; exit 0; fi
+backup=$(mktemp -d)
+trap 'rm -f "$backup/env" "$backup/compose"; rmdir "$backup"' EXIT
+cp -p .env "$backup/env"
+cp -p docker-compose.yaml "$backup/compose"
+compose_run=$(cat .compose.run 2>/dev/null || echo 0)
+rollback() {
+  trap - ERR
+  cp -p "$backup/env" .env
+  cp -p "$backup/compose" docker-compose.yaml
+  docker compose -f docker-compose.yaml up -d --no-deps --no-build --pull never "$service"
+  exit 1
 }
-if apply "$dir/next" && python3 "$dir/probe.py" https://backend.mytruyen.online 1; then
- test "$(docker inspect -f '{{.Image}}' mytruyen-be)" = "$(docker image inspect -f '{{.Id}}' "$api")"
-else
- apply "$dir/previous"
- exit 1
+trap rollback ERR
+if (( run >= compose_run )); then
+  install -m 600 "$release/docker-compose.yaml" .compose.next
+  mv .compose.next docker-compose.yaml
 fi
+python3 - "$key" "$image" <<'PY'
+from pathlib import Path
+import os, sys
+key, image = sys.argv[1:]
+path = Path(".env")
+rows = [r for r in path.read_bytes().splitlines(keepends=True) if not r.startswith((key+"=").encode())]
+tmp = Path(".env.release")
+with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as out:
+    out.write(b"".join(rows).rstrip(b"\r\n") + b"\n" + f"{key}={image}\n".encode())
+os.replace(tmp, path)
+PY
+compose=(docker compose -f docker-compose.yaml)
+"${compose[@]}" config --quiet
+"${compose[@]}" up --wait --wait-timeout 120 -d --no-deps --no-build --pull never "$service"
+id=$("${compose[@]}" ps -q "$service")
+test "$(docker inspect -f '{{.Image}}' "$id")" = "$(docker image inspect -f '{{.Id}}' "$image")"
+for _ in $(seq 1 30); do
+  if curl -fsS --max-time 5 'http://127.0.0.1:8000/api/v1/search/embedding?query=truyen&limit=1' -o /dev/null; then break; fi
+  sleep 2
+done
+python3 "$release/deploy/f2-search/probe.py" https://backend.mytruyen.online 1
+echo "$run" > ".$service.run"
+if (( run >= compose_run )); then echo "$run" > .compose.run; fi
+trap - ERR

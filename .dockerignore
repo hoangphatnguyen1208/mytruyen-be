@@ -16,3 +16,4 @@ tests/
 .env
 docker-compose.override.yml
 models/
+f2llm/

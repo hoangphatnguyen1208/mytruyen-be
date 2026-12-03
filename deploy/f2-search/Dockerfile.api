@@ -1,4 +1,0 @@
-FROM mytruyen-api-base:f2
-COPY app/ /app/app/
-COPY alembic/versions/a41452f28000_f2_embeddings.py /app/alembic/versions/
-COPY deploy/f2-search/schema.sql /app/deploy/f2-search/schema.sql

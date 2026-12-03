@@ -1,0 +1,66 @@
+name: Build and release one service
+on:
+  workflow_call:
+    inputs:
+      service: {type: string, required: true}
+      context: {type: string, required: true}
+      prefix: {type: string, required: true}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        if: inputs.service == 'f2-ranker'
+      - name: Test F2LLM
+        if: inputs.service == 'f2-ranker'
+        working-directory: f2llm
+        run: uv run --frozen --python 3.12 python -m pytest -q
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.context }}
+          push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+          tags: |
+            hoangphat120805/mytruyen-be:${{ inputs.prefix }}${{ github.sha }}
+            hoangphat120805/mytruyen-be:${{ inputs.prefix }}latest
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: production-${{ inputs.service }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload release files
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: "docker-compose.yaml,deploy/f2-search/release.sh,deploy/f2-search/probe.py"
+          target: "mytruyen-releases/${{ github.run_id }}-${{ inputs.service }}"
+      - name: Deploy service and verify search
+        uses: appleboy/ssh-action@v1
+        env:
+          SERVICE: ${{ inputs.service }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: SERVICE,SHA,RUN_ID
+          command_timeout: 15m
+          script: |
+            set -eu
+            cd "$HOME/mytruyen-releases/$RUN_ID-$SERVICE"
+            trap 'rm -f docker-compose.yaml deploy/f2-search/release.sh deploy/f2-search/probe.py' EXIT
+            bash deploy/f2-search/release.sh "$SERVICE" "$SHA" "$RUN_ID"

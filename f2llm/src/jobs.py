@@ -62,10 +62,10 @@ async def consume_events(pool, encode, queue):
                     await pool.execute(UPSERT, book_id, row["digest"], vector)
 
 
-async def run_jobs(pool, encode):
+async def run_jobs(pool, encode, broker_url):
     while True:
         try:
-            async with await aio_pika.connect(os.environ["RABBITMQ_URL"], timeout=10) as connection:
+            async with await aio_pika.connect(broker_url, timeout=10) as connection:
                 publisher = await connection.channel(publisher_confirms=True, on_return_raises=True)
                 consumer = await connection.channel()
                 await consumer.set_qos(prefetch_count=1)

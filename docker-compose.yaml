@@ -25,11 +25,13 @@ services:
 
     mytruyen-be:
         container_name: mytruyen-be
-        image: hoangphat120805/mytruyen-be:latest
+        image: ${MYTRUYEN_API_IMAGE:-hoangphat120805/mytruyen-be:latest}
         env_file:
             - .env
         depends_on:
             mytruyen-db:
+                condition: service_healthy
+            f2-ranker:
                 condition: service_healthy
         ports:
             - "8000:8000"
@@ -58,9 +60,9 @@ services:
             retries: 5
     
     f2-ranker:
-        image: mytruyen-f2-ranker:20261203
+        image: ${MYTRUYEN_F2_IMAGE:-hoangphat120805/mytruyen-be:f2-ranker-latest}
         build:
-            context: services/f2llm
+            context: f2llm
             dockerfile: Dockerfile
         restart: unless-stopped
         environment:
@@ -70,6 +72,11 @@ services:
         networks: [mytruyen-net]
         mem_limit: 1400m
         cpus: 1.5
+        healthcheck:
+            test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/ready', timeout=5)"]
+            interval: 15s
+            timeout: 7s
+            retries: 4
         depends_on:
             mytruyen-db:
                 condition: service_healthy

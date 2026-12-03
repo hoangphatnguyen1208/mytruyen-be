@@ -1,0 +1,17 @@
+name: Backend CI/CD
+on:
+  push:
+    branches: [master]
+    paths: ["app/**","alembic/**","alembic.ini","pyproject.toml","uv.lock","Dockerfile",".dockerignore","tests/**","!tests/embedding_queue_integration.py","deploy/f2-search/schema.sql",".github/workflows/backend.yaml",".github/workflows/service.yaml","docker-compose.yaml","deploy/f2-search/release.sh","deploy/f2-search/probe.py"]
+  pull_request:
+    branches: [master]
+    paths: ["app/**","alembic/**","alembic.ini","pyproject.toml","uv.lock","Dockerfile",".dockerignore","tests/**","!tests/embedding_queue_integration.py","deploy/f2-search/schema.sql",".github/workflows/backend.yaml",".github/workflows/service.yaml","docker-compose.yaml","deploy/f2-search/release.sh","deploy/f2-search/probe.py"]
+  workflow_dispatch:
+jobs:
+  release:
+    uses: ./.github/workflows/service.yaml
+    with:
+      service: mytruyen-be
+      context: .
+      prefix: ""
+    secrets: inherit

@@ -270,7 +270,7 @@ mytruyen-be/
 │   ├── api/              # API tests
 │   └── conftest.py       # Test configuration
 ├── models/                # ML models (BGE-M3)
-├── docker-compose.yml     # Docker compose config
+├── docker-compose.yaml     # Docker compose config
 ├── Dockerfile            # Docker image
 ├── pyproject.toml        # Project dependencies
 ├── pytest.ini            # Pytest configuration
