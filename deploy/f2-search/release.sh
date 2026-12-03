@@ -20,12 +20,15 @@ cp docker-compose.override.yml "$dir/previous"
 docker run --rm --entrypoint cat "$api" /app/deploy/f2-search/probe.py > "$dir/probe.py"
 awk -v api="$api" -v ranker="$ranker" '
  /^  [^ ]+:/ {service=$1}
+ /^      RABBITMQ_URL:/ && service=="f2-ranker:" {next}
+ /^      CATALOG_DSN:/ && service=="f2-ranker:" {print; print "      RABBITMQ_URL: ${RABBITMQ_URL:?}"; mq++; next}
  /^    image:/ && service=="mytruyen-be:" {$0="    image: "api; a++}
  /^    image:/ && service=="f2-ranker:" {$0="    image: "ranker; r++}
  {print}
- END {if(a!=1 || r!=1) exit 1}
+ END {if(a!=1 || r!=1 || mq!=1) exit 1}
 ' "$dir/previous" > "$dir/next"
 docker compose -f docker-compose.yml -f "$dir/next" config --quiet
+docker compose -f docker-compose.yml -f "$dir/next" run --rm -T --no-deps mytruyen-be alembic upgrade head
 apply() {
  install -m 600 "$1" .f2-override.next
  mv .f2-override.next docker-compose.override.yml

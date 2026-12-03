@@ -11,6 +11,7 @@ services:
     restart: unless-stopped
     environment:
       CATALOG_DSN: ${POSTGRES_URL:?}
+      RABBITMQ_URL: ${RABBITMQ_URL:?}
       TOKENIZERS_PARALLELISM: "false"
     networks: [mytruyen-net]
     mem_limit: 1400m

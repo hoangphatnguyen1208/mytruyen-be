@@ -1,5 +1,4 @@
 import asyncio
-import logging
 import os
 from functools import lru_cache
 from contextlib import asynccontextmanager, suppress
@@ -7,33 +6,11 @@ from contextlib import asynccontextmanager, suppress
 import asyncpg
 from fastapi import FastAPI, Query
 from encoder import Encoder, INSTRUCTION
+from embedding_jobs import run_jobs
 
-CHANGES = """
- SELECT s.id,s.document,md5(s.document) AS digest FROM mytruyen_search.source_books s
- LEFT JOIN mytruyen_search.book_embedding e ON e.book_id=s.id
- WHERE e.content_hash IS DISTINCT FROM md5(s.document) ORDER BY s.id LIMIT 32
-"""
-UPSERT = """
- INSERT INTO mytruyen_search.book_embedding(book_id,content_hash,embedding)
- SELECT id,$2,$3::text::vector FROM mytruyen_search.source_books WHERE id=$1 AND md5(document)=$2
- ON CONFLICT(book_id) DO UPDATE SET content_hash=excluded.content_hash, embedding=excluded.embedding
-"""
 VISIBLE = """ FROM mytruyen_search.book_embedding e JOIN public.book b ON b.id=e.book_id WHERE b.published """
 def literal(vector):
     return "[" + ",".join(format(x, ".9g") for x in vector) + "]"
-
-async def synchronize(app):
-    while True:
-        try:
-            rows = await app.state.pool.fetch(CHANGES)
-            for row in rows:
-                vector = await asyncio.to_thread(app.state.encoder.text, row["document"])
-                await app.state.pool.execute(UPSERT, row["id"], row["digest"], literal(vector))
-            if len(rows) == 32:
-                continue
-        except Exception:
-            logging.exception("Could not refresh catalog embeddings")
-        await asyncio.sleep(60)
 
 @asynccontextmanager
 async def lifespan(app):
@@ -46,7 +23,10 @@ async def lifespan(app):
     app.state.encode_query = encode_query
     app.state.lock = asyncio.Lock()
     app.state.pool = await asyncpg.create_pool(os.environ["CATALOG_DSN"].replace("postgresql+asyncpg://","postgresql://"), min_size=1,max_size=6)
-    task = asyncio.create_task(synchronize(app))
+    def encode_book(document):
+        return literal(app.state.encoder.text(document))
+
+    task = asyncio.create_task(run_jobs(app.state.pool, encode_book))
     try:
         yield
     finally:
