@@ -5,7 +5,6 @@ from typing import Annotated, Any, TypeAlias
 from sqlmodel.ext.asyncio.session import AsyncSession
 import uuid
 from httpx import AsyncClient
-from meilisearch import Client as MeiliSearchClient
 
 from app.utilities.exceptions.http.exc_403 import http_exc_403_forbidden_request
 from app.utilities.exceptions.http.exc_404 import http_exc_404_id_not_found_request
@@ -66,11 +65,6 @@ async def get_client():
         yield client
 
 ClientDep: TypeAlias = Annotated[AsyncClient, Depends(get_client)]
-
-async def get_meilisearch_client(request: Request):
-    return request.app.state.meili_client
-
-MeiliSearchClientDep: TypeAlias = Annotated[MeiliSearchClient, Depends(get_meilisearch_client)]
 
 async def get_rabbitmq_channel(request: Request):
     return request.app.state.rabbitmq_channel

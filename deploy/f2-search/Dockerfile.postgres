@@ -1,0 +1,5 @@
+FROM postgres:15@sha256:8f70a8af16acc7c86e663ceda3dd95c41f036363c5b3c184650640ac20e7988b AS pkg
+RUN apt-get update -qq && cd /tmp && apt-get download postgresql-15-pgvector && mkdir /ext && dpkg-deb -x /tmp/postgresql-15-pgvector*.deb /ext
+FROM postgres:15@sha256:8f70a8af16acc7c86e663ceda3dd95c41f036363c5b3c184650640ac20e7988b
+COPY --from=pkg /ext/usr/lib/postgresql/15/lib/vector.so /usr/lib/postgresql/15/lib/vector.so
+COPY --from=pkg /ext/usr/share/postgresql/15/extension/ /usr/share/postgresql/15/extension/

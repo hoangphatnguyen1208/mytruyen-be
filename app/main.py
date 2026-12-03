@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
-from meilisearch import Client as MeiliSearchClient
 from aio_pika import connect_robust, Message, DeliveryMode
 
 # device = torch.device("cpu")
@@ -24,8 +23,6 @@ async def lifespan(app: FastAPI):
     ))
     logger.info("Redis pool for arq created successfully.")
 
-    app.state.meili_client = MeiliSearchClient(settings.MEILI_URL, settings.MEILI_MASTER_KEY)
-    logger.info("MeiliSearch client created successfully.")
 
     app.state.rabbitmq_connection = await connect_robust(url=settings.RABBITMQ_URL)
     app.state.rabbitmq_channel = await app.state.rabbitmq_connection.channel()
@@ -36,7 +33,6 @@ async def lifespan(app: FastAPI):
 
     await app.state.redis_pool.close()
     del app.state.redis_pool
-    del app.state.meili_client
     await app.state.rabbitmq_channel.close()
     del app.state.rabbitmq_channel
 

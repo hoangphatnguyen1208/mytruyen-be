@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Request, UploadFile, File, HTTPException, status
 from pydantic import BaseModel
-from app.api.deps import SessionDep, MeiliSearchClientDep
+from app.api.deps import SessionDep
 from app.schema.response import Response, ResponseList, ResponsePage
-from app.service import search as service_search
+from app.api.v1.f2_routes import router as f2_router
 from app.schema.book import BookPublic
 # from app.utilities.audio_transcription import AudioTranscriber
 # from app.utilities.youtube_downloader import YouTubeAudioDownloader
@@ -14,17 +14,7 @@ class YouTubeSearchRequest(BaseModel):
     url: str
     language: str = "vi"
 
-@router.get("/meili", response_model=ResponsePage[BookPublic])
-async def search_stories_meili(session: SessionDep, meili_client: MeiliSearchClientDep, query: str, limit: int = 10, page: int = 1):
-    books, pagination = await service_search.meilisearch_query(session, meili_client, query, limit, page)
-    return ResponsePage(
-        status_code=200,
-        success=True,
-        message="Search completed successfully",
-        data=books,
-        pagination=pagination
-    )
-
+router.include_router(f2_router)
 
 @router.get("/hybrid", response_model=ResponseList[dict])
 async def search_stories(session: SessionDep, request: Request, search: str):

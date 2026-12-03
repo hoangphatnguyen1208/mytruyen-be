@@ -1,0 +1,25 @@
+services:
+  mytruyen-db:
+    image: mytruyen-pgvector:15-f2
+  mytruyen-be:
+    image: mytruyen-f2-api:20261203
+    depends_on:
+      f2-ranker:
+        condition: service_healthy
+  f2-ranker:
+    image: mytruyen-f2-ranker:20261203
+    restart: unless-stopped
+    environment:
+      CATALOG_DSN: ${POSTGRES_URL:?}
+      TOKENIZERS_PARALLELISM: "false"
+    networks: [mytruyen-net]
+    mem_limit: 1400m
+    cpus: 1.5
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/ready',timeout=5)"]
+      interval: 15s
+      timeout: 7s
+      retries: 4
+  meilisearch:
+    profiles: ["legacy-search"]
+    restart: "no"

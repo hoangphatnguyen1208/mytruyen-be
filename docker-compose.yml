@@ -1,7 +1,10 @@
 services:
     mytruyen-db:
         container_name: mytruyen-db
-        image: postgres:15
+        image: mytruyen-pgvector:15-f2
+        build:
+            context: deploy/f2-search
+            dockerfile: Dockerfile.postgres
         env_file:
             - .env
         ports:
@@ -54,10 +57,27 @@ services:
             timeout: 5s
             retries: 5
     
+    f2-ranker:
+        image: mytruyen-f2-ranker:20261203
+        build:
+            context: deploy/f2-search
+            dockerfile: Dockerfile.ranker
+        restart: unless-stopped
+        environment:
+            CATALOG_DSN: ${POSTGRES_URL:?}
+            TOKENIZERS_PARALLELISM: "false"
+        networks: [mytruyen-net]
+        mem_limit: 1400m
+        cpus: 1.5
+        depends_on:
+            mytruyen-db:
+                condition: service_healthy
+
     meilisearch:
         image: getmeili/meilisearch:latest
         container_name: meilisearch
-        restart: always
+        profiles: [legacy-search]
+        restart: "no"
         environment:
         - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
         - MEILI_ENV=production
