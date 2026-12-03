@@ -1,7 +1,6 @@
 VISIBLE = """
     FROM mytruyen_search.book_embedding e
-    JOIN public.book b ON b.id = e.book_id
-    WHERE b.published
+    WHERE e.book_id NOT IN (SELECT id FROM public.book WHERE published IS NOT TRUE)
 """
 
 

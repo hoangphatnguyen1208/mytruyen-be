@@ -1,4 +1,5 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response as HTTPResponse, status
+from time import perf_counter
 from app.api.deps import SessionDep, CurrentAdmin, ClientDep
 
 from app.crud import book as crud_book
@@ -17,12 +18,14 @@ async def create_book(session: SessionDep, current_admin: CurrentAdmin, book_reg
 @router.get("", response_model=ResponsePage[BookPublic])
 async def get_books(
     session: SessionDep,
+    response: HTTPResponse,
     page: int = 1,
     limit: int = 10,
     status: int | None = None,
     sort: str | None = None,
 ):
     skip = (page - 1) * limit
+    start = perf_counter()
     db_books, pagination = await service_book.get_books(
         session=session,
         skip=skip,
@@ -30,6 +33,7 @@ async def get_books(
         status=status,
         sort=sort,
     )
+    response.headers["Server-Timing"] = f"catalog-db;dur={(perf_counter()-start)*1000:.1f}"
     return ResponsePage(status_code=200, success=True, message="Books retrieved successfully", data=db_books, pagination=pagination)
 
 @router.get("/id/{book_id}", response_model=Response[BookPublic])

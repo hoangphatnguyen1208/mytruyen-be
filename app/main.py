@@ -7,6 +7,8 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
+from httpx import AsyncClient
+from starlette.middleware.gzip import GZipMiddleware
 from aio_pika import connect_robust, Message, DeliveryMode
 
 # device = torch.device("cpu")
@@ -29,7 +31,9 @@ async def lifespan(app: FastAPI):
     await app.state.rabbitmq_channel.declare_queue(settings.RABBITMQ_QUEUE_CRAWL, durable=True)
     logger.info("RabbitMQ channel created successfully.")
     
-    yield
+    async with AsyncClient(base_url="http://f2-ranker:8090", trust_env=False, timeout=20) as rank_client:
+        app.state.rank_client = rank_client
+        yield
 
     await app.state.redis_pool.close()
     del app.state.redis_pool
@@ -41,6 +45,17 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+class CatalogCompression(GZipMiddleware):
+    paths = {settings.API_V1_STR + path for path in ("/books", "/search/embedding", "/search/meili")}
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] == "GET" and scope["path"] in self.paths:
+            await super().__call__(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
+app.add_middleware(CatalogCompression, minimum_size=2048, compresslevel=3)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
