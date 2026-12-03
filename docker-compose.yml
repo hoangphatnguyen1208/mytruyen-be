@@ -73,20 +73,6 @@ services:
             mytruyen-db:
                 condition: service_healthy
 
-    meilisearch:
-        image: getmeili/meilisearch:latest
-        container_name: meilisearch
-        profiles: [legacy-search]
-        restart: "no"
-        environment:
-        - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
-        - MEILI_ENV=production
-        - MEILI_NO_ANALYTICS=true
-        ports:
-        - "7700:7700"
-        volumes:
-        - meili_data:/meili_data
-
     rabbitmq:
         container_name: rabbitmq
         image: rabbitmq:3-management
@@ -115,7 +101,6 @@ services:
             - mytruyen-net
 volumes:
     db-data:
-    meili_data:
     rabbitmq_data:
 
 networks:

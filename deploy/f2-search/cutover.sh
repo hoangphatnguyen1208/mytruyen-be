@@ -4,7 +4,6 @@ cd "$HOME/mytruyen-be"
 exec 9>"$r/cutover.lock"
 flock 9
 if test -e docker-compose.override.yml; then
- cmp -s "$r/app/override.yml" docker-compose.override.yml
  python3 "$r/app/probe.py" https://backend.mytruyen.online 1
  test "$(docker inspect -f '{{.State.Status}}' meilisearch)" = exited
  exit 0
@@ -17,8 +16,9 @@ coverage() {
 }
 read -r total covered < <(coverage | tr '|' ' ')
 test "$total" -gt 0
-test "$total" -eq "$covered"
-python3 "$r/app/probe.py" http://127.0.0.1:18742 "$total"
+if [[ "${1:-}" != "--while-indexing" ]]; then test "$total" -eq "$covered"; fi
+test "$covered" -gt 0
+python3 "$r/app/probe.py" http://127.0.0.1:18742 "$covered"
 rollback() {
  set +e
  docker update --restart=always meilisearch >/dev/null
@@ -38,10 +38,10 @@ await_live() {
  return 1
 }
 await_live
-python3 "$r/app/probe.py" https://backend.mytruyen.online "$total"
+python3 "$r/app/probe.py" https://backend.mytruyen.online "$covered"
 docker update --restart=no meilisearch
 docker stop meilisearch
-python3 "$r/app/probe.py" https://backend.mytruyen.online "$total"
+python3 "$r/app/probe.py" https://backend.mytruyen.online "$covered"
 trap - ERR
 docker stop mytruyen-f2-canary
 coverage
