@@ -53,3 +53,8 @@ async def test_public_catalog_excludes_unpublished_books_and_chapters(
     assert response.json()["source"] == "published"
     book, = response.json()["books"]
     assert (book["id"], book["actual"]) == (test_book.id, 1)
+    html = await client.get(f"{settings.API_V1_STR}/dashboard/report")
+    assert html.status_code == 200
+    assert html.headers["content-type"].startswith("text/html")
+    assert "1 truyện" in html.text
+    assert html.text.count("<svg ") == 2
