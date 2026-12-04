@@ -2,6 +2,7 @@ from app.api.deps import get_current_admin
 from app.core.config import settings
 from app.main import app
 from app.models import BookGenre
+from app.dashboard.report import catalog_query
 
 
 async def test_demo_is_public_and_live_data_is_private(client):
@@ -33,3 +34,22 @@ async def test_live_chapter_count_and_missing_fields(
     book, = response.json()["books"]
     assert (book["actual"], book["recorded"]) == (1, 3)
     assert book["issues"] == ["author", "synopsis", "count"]
+
+
+async def test_public_catalog_excludes_unpublished_books_and_chapters(
+    client, db_session, test_book, test_chapter
+):
+    query = catalog_query(public_only=True)
+    assert (await db_session.execute(query)).mappings().all() == []
+    test_book.published = True
+    test_chapter.published = False
+    await db_session.commit()
+    row, = (await db_session.execute(query)).mappings()
+    assert row["actual"] == 0
+    test_chapter.published = True
+    await db_session.commit()
+    response = await client.get(f"{settings.API_V1_STR}/dashboard/public")
+    assert response.status_code == 200
+    assert response.json()["source"] == "published"
+    book, = response.json()["books"]
+    assert (book["id"], book["actual"]) == (test_book.id, 1)

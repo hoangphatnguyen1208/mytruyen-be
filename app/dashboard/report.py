@@ -6,10 +6,13 @@ from sqlalchemy import text
 
 
 # Count chapters at book grain before attaching descriptive dimensions.
-CATALOG_QUERY = text("""
+def catalog_query(public_only=False):
+    chapter_filter = "WHERE published" if public_only else ""
+    book_filter = "WHERE b.published" if public_only else ""
+    return text(f"""
     WITH chapter_totals AS (
         SELECT book_id, count(*) AS actual
-        FROM chapter GROUP BY book_id
+        FROM chapter {chapter_filter} GROUP BY book_id
     )
     SELECT b.id, b.name, coalesce(s.name, 'Chưa rõ') AS status,
            b.author_id IS NULL AS missing_author,
@@ -18,6 +21,7 @@ CATALOG_QUERY = text("""
     FROM book b
     LEFT JOIN chapter_totals c ON c.book_id = b.id
     LEFT JOIN book_status s ON s.id = b.status_id
+    {book_filter}
     ORDER BY b.id
 """)
 
