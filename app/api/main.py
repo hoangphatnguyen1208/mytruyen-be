@@ -1,8 +1,10 @@
 from fastapi import APIRouter
+from app.dashboard.router import router as dashboard_router
 
 from app.api.v1 import auth, book, genre, chapter, tag, arq, author, book_status, search, user, rabbitmq
 
 api_router = APIRouter()
+api_router.include_router(dashboard_router)
 
 api_router.include_router(auth.router)
 api_router.include_router(user.router)

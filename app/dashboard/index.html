@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Catalog Insights · MyTruyen</title>
+<style>
+:root{font:16px/1.5 Inter,"Segoe UI",sans-serif;color:#172b35;background:#f3f6f7;--teal:#007b77;--line:#dce4e5}*{box-sizing:border-box}body{margin:0}header{background:#123638;color:white}header>div,main{max-width:1180px;margin:auto;padding:0 28px}header>div{height:64px;display:flex;align-items:center;gap:14px}header strong{font-size:21px}header small{border-left:1px solid #668080;padding-left:14px;color:#d9eeeb}main{padding-top:32px;padding-bottom:50px}h1{font-size:clamp(28px,4vw,44px);letter-spacing:-.045em;margin:0}h2{font-size:19px;margin:0 0 14px}p{margin:5px 0;color:#53656d}.top,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.toolbar{margin:24px 0 14px}.inputs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}button,select,input{font:inherit;padding:8px 12px;border:1px solid #b4c6c6;border-radius:7px;background:white;color:inherit}button{cursor:pointer}button:hover,button:focus-visible{border-color:var(--teal);background:#edf7f5}.kpis,.plots{display:grid;gap:16px}.kpis{grid-template-columns:repeat(4,1fr)}.plots{grid-template-columns:1fr 1fr;margin:16px 0}.card{border:1px solid var(--line);border-radius:14px;background:white;padding:20px}.kpis .card:first-child{background:#164747;color:white}.kpis .card:first-child small{color:#cee6e4}.metric{font-size:34px;font-weight:680;display:block;font-variant-numeric:tabular-nums;letter-spacing:-.04em}small{color:#62767b}.bar{display:grid;grid-template-columns:minmax(110px,1fr) 2fr 3ch;align-items:center;gap:12px;width:100%;text-align:left;padding:7px 4px;border:0;font-size:14px}.bar[aria-pressed=true]{background:#d9efeb}.track{height:13px;background:#edf2f2;border-radius:6px;overflow:hidden}.fill{display:block;height:100%;background:#218b83}.hist{display:flex;align-items:stretch;gap:7px;height:150px}.bin{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:13px}.column{width:70%;background:#527895;border-radius:5px 5px 0 0}.bin span{min-height:22px}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;margin-top:12px;text-align:left}th,td{padding:10px;border-bottom:1px solid var(--line);font-size:14px}th{color:#455e67;background:#f5f8f8}td:first-child{font-weight:600}.foot{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:12px}details{margin-top:16px}summary{cursor:pointer;font-weight:600}dialog{border:1px solid var(--line);border-radius:12px;max-width:92vw}dialog input{display:block;margin:5px 0 15px;width:100%}button:disabled{opacity:.5;cursor:default}#notice{min-height:1.5em} @media(max-width:740px){.kpis{grid-template-columns:1fr 1fr}.plots{grid-template-columns:1fr}main,header>div{padding-left:15px;padding-right:15px}.card{padding:14px}}
+</style></head><body>
+<header><div><strong>MyTruyen</strong><small>Catalog Insights</small></div></header>
+<main><div class="top"><div><h1>Chất lượng catalog</h1><p id="source">Đang tải dữ liệu…</p></div><div class="inputs"><button id="mode">Kết nối dữ liệu thật</button><button id="refresh">Làm mới</button></div></div>
+<p id="notice" role="status"></p>
+<div class="toolbar"><h2>Tổng quan</h2><label>Trạng thái truyện <select id="status"><option value="">Tất cả</option></select></label></div>
+<section class="kpis" aria-label="Chỉ số catalog">
+<div class="card"><small>Tổng truyện</small><b class="metric" id="total">—</b></div><div class="card"><small>Truyện cần rà soát</small><b class="metric" id="flagged">—</b></div><div class="card"><small>Tỷ lệ cần rà soát</small><b class="metric" id="rate">—</b></div><div class="card"><small>Trung vị số chương</small><b class="metric" id="median">—</b></div></section>
+<div class="plots"><section class="card"><h2>Số truyện theo vấn đề</h2><div id="bars"></div></section><section class="card"><h2>Phân phối số chương</h2><div id="hist" class="hist"></div><small>Số truyện trong từng khoảng chương</small></section></div>
+<section class="card"><div class="top"><h2>Truyện cần rà soát</h2><select id="issue" aria-label="Lọc theo vấn đề"><option value="">Tất cả vấn đề</option></select></div><div class="scroll"><table><thead><tr><th>Truyện</th><th>Trạng thái</th><th>Chương ghi nhận</th><th>Chương thực đếm</th><th>Vấn đề</th></tr></thead><tbody id="rows"></tbody></table></div><div class="foot"><small id="range"></small><div><button id="prev">Trước</button> <button id="next">Sau</button></div></div></section>
+<details class="card"><summary>Cách tính số liệu</summary><p>Mỗi truyện góp một lần vào chỉ số cần rà soát dù có nhiều vấn đề. Số chương thực đếm gồm cả chương chưa xuất bản. Ngoại lệ là số chương ngoài khoảng Q1 − 1,5 × IQR đến Q3 + 1,5 × IQR, so với nhóm cùng trạng thái có ít nhất 8 truyện. Ngoại lệ là tín hiệu để kiểm tra.</p></details>
+<dialog id="login"><form id="credentials"><h2>Kết nối catalog thật</h2><p>Dùng tài khoản quản trị MyTruyen.</p><label>Email<input name="username" type="email" autocomplete="username" required></label><label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label><p role="alert" id="authError"></p><button type="submit">Kết nối</button> <button id="close" type="button">Hủy</button></form></dialog>
+</main><script>
+const el=id=>document.getElementById(id);
+const names={author:'Thiếu tác giả',synopsis:'Thiếu mô tả',count:'Lệch số chương',outlier:'Số chương ngoại lệ'};
+const bins=[['0',0],['1–10',10],['11–25',25],['26–50',50],['51–100',100],['101+',Infinity]];
+const num=n=>n.toLocaleString('vi-VN');
+let books=[],token='',page=0,version=0;
+function node(tag,text,cls){const n=document.createElement(tag);if(text!==null)n.textContent=text;if(cls)n.className=cls;return n}
+for(const [key,value] of Object.entries(names))el('issue').add(new Option(value,key));
+function draw(){
+ const selected=books.filter(b=>!el('status').value||el('status').value===b.status);
+ const flagged=selected.filter(b=>b.issues.length);
+ const counts=selected.map(b=>b.actual).sort((a,b)=>a-b), mid=Math.floor(counts.length/2);
+ el('total').textContent=num(selected.length);el('flagged').textContent=num(flagged.length);
+ el('rate').textContent=selected.length?num(Math.round(1000*flagged.length/selected.length)/10)+'%':'—';
+ el('median').textContent=counts.length?num((counts[mid]+counts[Math.floor((counts.length-1)/2)])/2):'—';
+ el('bars').replaceChildren();
+ for(const [key,label] of Object.entries(names)){
+  const amount=selected.filter(b=>b.issues.includes(key)).length;
+  const bar=node('button',null,'bar'),track=node('span',null,'track'),fill=node('span',null,'fill');
+  fill.style.width=(100*amount/Math.max(1,selected.length))+'%';track.append(fill);
+  bar.append(node('span',label),track,node('b',num(amount)));bar.setAttribute('aria-pressed',el('issue').value===key);
+  bar.onclick=()=>{el('issue').value=el('issue').value===key?'':key;page=0;draw()};el('bars').append(bar);
+ }
+ const frequencies=bins.map(()=>0);for(const n of counts)frequencies[bins.findIndex(x=>n<=x[1])]++;
+ el('hist').replaceChildren();bins.forEach(([label],i)=>{const col=node('div',null,'bin'),rect=node('i',null,'column');rect.style.height=(95*frequencies[i]/Math.max(1,...frequencies))+'px';col.append(node('b',num(frequencies[i])),rect,node('span',label));el('hist').append(col)});
+ const result=flagged.filter(b=>!el('issue').value||b.issues.includes(el('issue').value));
+ page=Math.max(0,Math.min(page,Math.ceil(result.length/15)-1));el('rows').replaceChildren();
+ for(const b of result.slice(page*15,page*15+15)){const tr=node('tr',null);for(const value of [b.name,b.status,b.recorded,b.actual,b.issues.map(i=>names[i]).join(' · ')])tr.append(node('td',value));el('rows').append(tr)}
+ el('range').textContent=result.length?(page*15+1)+'–'+Math.min(page*15+15,result.length)+' / '+num(result.length)+' truyện':'Không có truyện trong bộ lọc này.';
+ el('prev').disabled=page===0;el('next').disabled=(page+1)*15>=result.length;
+}
+async function load(key=token){
+ const request=++version;const res=await fetch(key?'snapshot':'demo',{headers:key?{Authorization:'Bearer '+key}:{},cache:'no-store'});
+ if(!res.ok)throw Error(res.status===403||res.status===401?'Cần tài khoản có quyền quản trị.':'Không tải được dữ liệu ('+res.status+').');
+ const data=await res.json();if(request!==version)return;token=key;books=data.books;
+ const status=el('status'),old=status.value;status.replaceChildren(new Option('Tất cả',''));for(const s of [...new Set(books.map(b=>b.status))].sort())status.add(new Option(s,s));if([...status.options].some(o=>o.value===old))status.value=old;
+ el('source').textContent=(key?'Catalog thật · tự cập nhật mỗi 60 giây':'Dữ liệu minh họa · 16 truyện giả lập')+' · Phân tích lúc '+new Date(data.generated_at).toLocaleString('vi-VN');
+ el('notice').textContent='';el('mode').textContent=key?'Về bản demo':'Kết nối dữ liệu thật';draw();
+}
+function reload(){load().catch(e=>el('notice').textContent=e.message)}
+el('mode').onclick=()=>{if(token){token='';books=[];draw();el('source').textContent='Đang tải bản demo…';reload()}else{el('authError').textContent='';el('login').showModal()}};
+el('close').onclick=()=>el('login').close();el('login').addEventListener('close',()=>el('credentials').reset());
+el('credentials').onsubmit=async e=>{e.preventDefault();const form=e.target;const data=new URLSearchParams(new FormData(form));try{const response=await fetch('../auth/login/access-token',{method:'POST',body:data});if(!response.ok)throw Error('Đăng nhập thất bại.');const auth=await response.json();await load(auth.access_token);el('login').close()}catch(err){el('authError').textContent=err.message}};
+el('status').onchange=el('issue').onchange=()=>{page=0;draw()};el('refresh').onclick=reload;el('prev').onclick=()=>{page--;draw()};el('next').onclick=()=>{page++;draw()};
+setInterval(()=>{if(token&&!document.hidden)reload()},60000);reload();
+</script></body></html>
