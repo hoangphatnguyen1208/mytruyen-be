@@ -15,43 +15,41 @@
 </main><script>
 const el=id=>document.getElementById(id);
 const names={author:'Thiếu tác giả',synopsis:'Thiếu mô tả',count:'Lệch số chương',outlier:'Số chương ngoại lệ'};
-const bins=[['0',0],['1–10',10],['11–25',25],['26–50',50],['51–100',100],['101+',Infinity]];
 const num=n=>n.toLocaleString('vi-VN');
-let books=[],page=0,version=0;
+let page=1,version=0;
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==null)n.textContent=text;if(cls)n.className=cls;return n}
 for(const [key,value] of Object.entries(names))el('issue').add(new Option(value,key));
-function draw(){
- const selected=books.filter(b=>!el('status').value||el('status').value===b.status);
- const flagged=selected.filter(b=>b.issues.length);
- const counts=selected.map(b=>b.actual).sort((a,b)=>a-b), mid=Math.floor(counts.length/2);
- el('total').textContent=num(selected.length);el('flagged').textContent=num(flagged.length);
- el('rate').textContent=selected.length?num(Math.round(1000*flagged.length/selected.length)/10)+'%':'—';
- el('median').textContent=counts.length?num((counts[mid]+counts[Math.floor((counts.length-1)/2)])/2):'—';
+function draw(data){
+ const summary=data.summary;
+ el('total').textContent=num(summary.total);el('flagged').textContent=num(summary.flagged);
+ el('rate').textContent=summary.total?num(Math.round(1000*summary.flagged/summary.total)/10)+'%':'—';
+ el('median').textContent=summary.median===null?'—':num(summary.median);
  el('bars').replaceChildren();
  for(const [key,label] of Object.entries(names)){
-  const amount=selected.filter(b=>b.issues.includes(key)).length;
+  const amount=summary.rules[key];
   const bar=node('button',null,'bar'),track=node('span',null,'track'),fill=node('span',null,'fill');
-  fill.style.width=(100*amount/Math.max(1,selected.length))+'%';track.append(fill);
+  fill.style.width=(100*amount/Math.max(1,summary.total))+'%';track.append(fill);
   bar.append(node('span',label),track,node('b',num(amount)));bar.setAttribute('aria-pressed',el('issue').value===key);
-  bar.onclick=()=>{el('issue').value=el('issue').value===key?'':key;page=0;draw()};el('bars').append(bar);
+  bar.onclick=()=>{el('issue').value=el('issue').value===key?'':key;page=1;reload()};el('bars').append(bar);
  }
- const frequencies=bins.map(()=>0);for(const n of counts)frequencies[bins.findIndex(x=>n<=x[1])]++;
- el('hist').replaceChildren();bins.forEach(([label],i)=>{const col=node('div',null,'bin'),rect=node('i',null,'column');rect.style.height=(95*frequencies[i]/Math.max(1,...frequencies))+'px';col.append(node('b',num(frequencies[i])),rect,node('span',label));el('hist').append(col)});
- const result=flagged.filter(b=>!el('issue').value||b.issues.includes(el('issue').value));
- page=Math.max(0,Math.min(page,Math.ceil(result.length/15)-1));el('rows').replaceChildren();
- for(const b of result.slice(page*15,page*15+15)){const tr=node('tr',null);for(const value of [b.name,b.status,b.recorded,b.actual,b.issues.map(i=>names[i]).join(' · ')])tr.append(node('td',value));el('rows').append(tr)}
- el('range').textContent=result.length?(page*15+1)+'–'+Math.min(page*15+15,result.length)+' / '+num(result.length)+' truyện':'Không có truyện trong bộ lọc này.';
- el('prev').disabled=page===0;el('next').disabled=(page+1)*15>=result.length;
+ const frequencies=Object.values(summary.histogram);
+ el('hist').replaceChildren();Object.entries(summary.histogram).forEach(([label,frequency])=>{const col=node('div',null,'bin'),rect=node('i',null,'column');rect.style.height=(95*frequency/Math.max(1,...frequencies))+'px';col.append(node('b',num(frequency)),rect,node('span',label));el('hist').append(col)});
+ const total=data.total_matches;
+ page=data.page;el('rows').replaceChildren();
+ for(const b of data.books){const tr=node('tr',null);for(const value of [b.name,b.status,b.recorded,b.actual,b.issues.map(i=>names[i]).join(' · ')])tr.append(node('td',value));el('rows').append(tr)}
+ el('range').textContent=total?((page-1)*15+1)+'–'+Math.min(page*15,total)+' / '+num(total)+' truyện':'Không có truyện trong bộ lọc này.';
+ el('prev').disabled=page===1;el('next').disabled=page*15>=total;
 }
 async function load(){
- const request=++version;const res=await fetch('public',{credentials:'omit'});
+ const request=++version;const res=await fetch('view?'+new URLSearchParams({status:el('status').value,issue:el('issue').value,page}),{credentials:'omit'});
+ if(request!==version)return;
  if(!res.ok)throw Error('Không tải được dữ liệu ('+res.status+').');
- const data=await res.json();if(request!==version)return;books=data.books;
- const status=el('status'),old=status.value;status.replaceChildren(new Option('Tất cả',''));for(const s of [...new Set(books.map(b=>b.status))].sort())status.add(new Option(s,s));if([...status.options].some(o=>o.value===old))status.value=old;
+ const data=await res.json();if(request!==version)return;
+ const status=el('status'),old=status.value;status.replaceChildren(new Option('Tất cả',''));for(const s of data.statuses)status.add(new Option(s,s));if([...status.options].some(o=>o.value===old))status.value=old;
  el('source').textContent='Catalog MyTruyen · truyện đã xuất bản · cập nhật mỗi 15 phút'+' · Phân tích lúc '+new Date(data.generated_at).toLocaleString('vi-VN');
- el('notice').textContent='';draw();
+ el('notice').textContent='';draw(data);
 }
 function reload(){load().catch(e=>el('notice').textContent=e.message)}
-el('status').onchange=el('issue').onchange=()=>{page=0;draw()};el('refresh').onclick=reload;el('prev').onclick=()=>{page--;draw()};el('next').onclick=()=>{page++;draw()};
-setInterval(()=>{if(!document.hidden)reload()},60000);reload();
+el('status').onchange=el('issue').onchange=()=>{page=1;reload()};el('refresh').onclick=reload;el('prev').onclick=()=>{page--;reload()};el('next').onclick=()=>{page++;reload()};
+setInterval(()=>{if(!document.hidden)reload()},900000);reload();
 </script></body></html>

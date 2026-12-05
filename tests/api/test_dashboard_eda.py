@@ -33,3 +33,23 @@ def test_outlier_group_threshold_and_quality_overlap():
     assert html.count("<svg ") == 2
     assert "&lt;script&gt;test&lt;/script&gt;" in html
     assert "<script>" not in html
+
+
+def test_paging_uses_full_catalog_for_statistics():
+    from app.dashboard.snapshot import build_snapshot
+
+    records = rows(range(41))
+    for record in records:
+        record["missing_author"] = True
+        record["status"] = "A" if record["id"] < 31 else "B"
+    snapshot = build_snapshot(records)
+    first = snapshot.view("", "", 1)
+    second = snapshot.view("", "", 2)
+    assert first["summary"]["total"] == 41
+    assert first["summary"]["median"] == 20
+    assert first["total_matches"] == 41
+    assert [b["id"] for b in second["books"]] == list(range(15, 30))
+    filtered = snapshot.view("A", "synopsis", 5)
+    assert filtered["summary"]["total"] == 31
+    assert filtered["total_matches"] == filtered["page"] == 1
+    assert filtered["books"][0]["id"] == 0

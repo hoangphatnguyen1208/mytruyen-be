@@ -1,5 +1,6 @@
 from fastapi import FastAPI, logger
 from app.api.main import api_router
+from app.dashboard.router import dashboard_cache
 from app.core.config import settings
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.schema.response import Response
@@ -33,7 +34,8 @@ async def lifespan(app: FastAPI):
     
     async with AsyncClient(base_url="http://f2-ranker:8090", trust_env=False, timeout=20) as rank_client:
         app.state.rank_client = rank_client
-        yield
+        async with dashboard_cache():
+            yield
 
     await app.state.redis_pool.close()
     del app.state.redis_pool
@@ -46,7 +48,7 @@ app = FastAPI(
 )
 
 class CatalogCompression(GZipMiddleware):
-    paths = {settings.API_V1_STR + path for path in ("/books", "/search/embedding", "/search/meili", "/dashboard/public")}
+    paths = {settings.API_V1_STR + path for path in ("/books", "/search/embedding", "/search/meili", "/dashboard/public", "/dashboard/view")}
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "GET" and scope["path"] in self.paths:
