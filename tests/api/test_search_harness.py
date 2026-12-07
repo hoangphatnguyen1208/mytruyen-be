@@ -18,15 +18,14 @@ async def exercise(decisions, mode="research", **settings):
     calls = []
     history = [{"role": "user", "content": "Tìm truyện tu tiên"}]
     def provider(request):
-        assert request.url.host == "openrouter.ai"
-        payload = json.loads(request.content)
-        if "tools" in payload:
+        if request.url.host == "searxng":
+            assert request.method == "GET" and request.url.params["format"] == "json"
+            assert "authorization" not in request.headers
             calls.append("web")
-            tool, = payload["tools"]
-            assert tool["type"] == "openrouter:web_search" and tool["parameters"]["max_uses"] == 1
-            cite = {"type": "url_citation", "url_citation": {"title": "Work",
-                    "content": "Story synopsis", "url": f"https://example.org/book/{calls.count('web')}"}}
-            return httpx.Response(200, json={"choices": [{"message": {"annotations": [cite]}}]})
+            row = {"title": "Work", "content": "Story synopsis",
+                   "url": f"https://example.org/book/{calls.count('web')}"}
+            return httpx.Response(200, json={"results": [row]})
+        assert request.url.host == "openrouter.ai" and "tools" not in json.loads(request.content)
         calls.append(request.url.host)
         context = json.loads(json.loads(request.content)["messages"][-1]["content"])
         assert context["history"] == history

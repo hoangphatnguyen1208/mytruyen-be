@@ -1,4 +1,13 @@
 services:
+    searxng:
+        image: searxng/searxng@sha256:a7060bfb0846b7105a21b1fb4ad0bf33751a3c11ede88a3764e207adebe1c079
+        restart: unless-stopped
+        environment:
+            SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+        volumes:
+            - ./search_harness/searxng.yml:/etc/searxng/settings.yml:ro
+        networks: [mytruyen-net]
+        mem_limit: 384m
     search-harness:
         build: ./search_harness
         restart: unless-stopped
@@ -7,7 +16,6 @@ services:
             OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
             HARNESS_BUDGET_USD: ${HARNESS_BUDGET_USD:-0.06}
             HARNESS_TIMEOUT_SECONDS: ${HARNESS_TIMEOUT_SECONDS:-40}
-            HARNESS_SEARCH_PRICE_USD: ${HARNESS_SEARCH_PRICE_USD:-0.005}
             HARNESS_INPUT_PER_MILLION: ${HARNESS_INPUT_PER_MILLION:-1}
             HARNESS_OUTPUT_PER_MILLION: ${HARNESS_OUTPUT_PER_MILLION:-3}
         networks: [mytruyen-net]
