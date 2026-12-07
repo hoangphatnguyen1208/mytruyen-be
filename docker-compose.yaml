@@ -1,4 +1,17 @@
 services:
+    search-harness:
+        build: ./search_harness
+        restart: unless-stopped
+        environment:
+            OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+            OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+            BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
+            HARNESS_BUDGET_USD: ${HARNESS_BUDGET_USD:-0.06}
+            HARNESS_TIMEOUT_SECONDS: ${HARNESS_TIMEOUT_SECONDS:-40}
+            HARNESS_SEARCH_PRICE_USD: ${HARNESS_SEARCH_PRICE_USD:-0.005}
+            HARNESS_INPUT_PER_MILLION: ${HARNESS_INPUT_PER_MILLION:-1}
+            HARNESS_OUTPUT_PER_MILLION: ${HARNESS_OUTPUT_PER_MILLION:-3}
+        networks: [mytruyen-net]
     mytruyen-db:
         container_name: mytruyen-db
         image: mytruyen-pgvector:15-f2

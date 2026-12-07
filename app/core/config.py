@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     )
     PROJECT_NAME: str
 
+    SEARCH_HARNESS_URL: str = "http://search-harness:8091"
     API_V1_STR: str
     API_V2_STR: str
     POSTGRES_SERVER: str

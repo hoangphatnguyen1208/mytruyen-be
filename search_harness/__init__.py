@@ -1,0 +1,1 @@
+"""MyTruyen story research service."""

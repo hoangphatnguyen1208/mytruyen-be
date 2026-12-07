@@ -34,7 +34,8 @@ async def lifespan(app: FastAPI):
     
     async with AsyncClient(base_url="http://f2-ranker:8090", trust_env=False, timeout=20) as rank_client:
         app.state.rank_client = rank_client
-        async with dashboard_cache():
+        async with dashboard_cache(), AsyncClient(base_url=settings.SEARCH_HARNESS_URL, timeout=95, trust_env=False) as harness_client:
+            app.state.harness_client = harness_client
             yield
 
     await app.state.redis_pool.close()

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Request, UploadFile, File, HTTPException, status
 from pydantic import BaseModel
 from app.api.deps import SessionDep
 from app.schema.response import Response, ResponseList, ResponsePage
+from app.api.v1.ai_search import router as ai_router
 from app.api.v1.f2_routes import router as f2_router
 from app.schema.book import BookPublic
 # from app.utilities.audio_transcription import AudioTranscriber
@@ -15,6 +16,7 @@ class YouTubeSearchRequest(BaseModel):
     language: str = "vi"
 
 router.include_router(f2_router)
+router.include_router(ai_router)
 
 @router.get("/hybrid", response_model=ResponseList[dict])
 async def search_stories(session: SessionDep, request: Request, search: str):
