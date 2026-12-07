@@ -16,7 +16,6 @@ from .contract import Claim, SearchRequest, SearchResult, Source
 class Settings(BaseSettings):
     openrouter_api_key: SecretStr | None = None
     openrouter_model: str = ""
-    brave_search_api_key: SecretStr | None = None
     harness_timeout_seconds: int = Field(40, ge=1, le=90)
     harness_budget_usd: Decimal = Field(Decimal("0.06"), gt=0)
     harness_search_price_usd: Decimal = Field(Decimal("0.005"), gt=0)
@@ -50,10 +49,13 @@ không giúp ích, để next_query rỗng và ghi những điểm còn thiếu.
 
 def snippets(items, evidence):
     urls = {item["url"] for item in evidence}
-    for row in items[:5]:
+    for annotation in items:
+        if annotation.get("type") != "url_citation":
+            continue
+        row = annotation.get("url_citation") or {}
         try:
             source = Source(title=row["title"][:240], url=row["url"])
-            excerpt = unescape(re.sub(r"<[^>]*>", "", row["description"]))[:900]
+            excerpt = unescape(re.sub(r"<[^>]*>", "", row["content"]))[:900]
         except (KeyError, TypeError, ValidationError):
             continue
         url = str(source.url)
@@ -113,16 +115,31 @@ async def run_search(body, config, client):
                         result.missing.append("Chưa tìm được nguồn trực tiếp về truyện phù hợp.")
                     result.status = ("partial" if result.missing else "answered") if result.claims else "insufficient"
                     return result
-                if not can_search or query.casefold() in queries or remaining < config.harness_search_price_usd:
+                # Reserve for the search fee and the model steps around the tool call.
+                lookup_reserve = config.harness_search_price_usd + (
+                    (2 * len(query.encode()) + 18000) * config.harness_input_per_million
+                    + 512 * config.harness_output_per_million
+                ) / 1_000_000
+                if not can_search or query.casefold() in queries or remaining < lookup_reserve:
                     break
-                remaining -= config.harness_search_price_usd
+                remaining -= lookup_reserve
                 queries.add(query.casefold())
                 result.searches = len(queries)
-                response = await client.get("https://api.search.brave.com/res/v1/web/search",
-                    params={"q": query, "count": 5},
-                    headers={"X-Subscription-Token": config.brave_search_api_key.get_secret_value()})
+                response = await client.post("https://openrouter.ai/api/v1/chat/completions",
+                    headers={"Authorization": "Bearer " + config.openrouter_api_key.get_secret_value()},
+                    json={"model": config.openrouter_model, "max_tokens": 256,
+                          "provider": {"max_price": {"prompt": float(config.harness_input_per_million),
+                                                     "completion": float(config.harness_output_per_million),
+                                                     "request": 0}},
+                          "tools": [{"type": "openrouter:web_search", "parameters": {
+                              "engine": "parallel", "mode": "basic", "max_uses": 1,
+                              "max_results": 4, "max_characters": 900}}],
+                          "max_tool_calls": 1,
+                          "messages": [{"role": "system", "content": "Search the web once for this story query. Cite the relevant work pages or articles."},
+                                       {"role": "user", "content": query}]})
                 response.raise_for_status()
-                snippets(response.json().get("web", {}).get("results", []), evidence)
+                message = response.json()["choices"][0]["message"]
+                snippets(message.get("annotations") or [], evidence)
     except (httpx.HTTPError, TimeoutError, ValidationError, KeyError, IndexError, ValueError, TypeError, AttributeError):
         if not result.claims:
             raise HTTPException(503, "Dịch vụ nghiên cứu chưa thể hoàn tất yêu cầu.") from None
@@ -145,7 +162,7 @@ app = FastAPI(title="MyTruyen Search Harness", lifespan=lifespan)
 @app.post("/search", response_model=SearchResult)
 async def search(body: SearchRequest, request: Request):
     config = request.app.state.settings
-    if not (config.openrouter_model and config.openrouter_api_key and config.brave_search_api_key):
+    if not (config.openrouter_model and config.openrouter_api_key):
         raise HTTPException(503, "Chưa cấu hình nhà cung cấp AI Search.")
     return await run_search(body, config, request.app.state.client)
 

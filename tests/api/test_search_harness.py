@@ -9,7 +9,7 @@ from search_harness.service import Settings, run_search
 
 
 def config(**overrides):
-    values = dict(openrouter_api_key="fake", brave_search_api_key="fake", openrouter_model="fixture",
+    values = dict(openrouter_api_key="fake", openrouter_model="fixture",
                   harness_budget_usd=1)
     return Settings(**(values | overrides))
 
@@ -18,11 +18,16 @@ async def exercise(decisions, mode="research", **settings):
     calls = []
     history = [{"role": "user", "content": "Tìm truyện tu tiên"}]
     def provider(request):
+        assert request.url.host == "openrouter.ai"
+        payload = json.loads(request.content)
+        if "tools" in payload:
+            calls.append("web")
+            tool, = payload["tools"]
+            assert tool["type"] == "openrouter:web_search" and tool["parameters"]["max_uses"] == 1
+            cite = {"type": "url_citation", "url_citation": {"title": "Work",
+                    "content": "Story synopsis", "url": f"https://example.org/book/{calls.count('web')}"}}
+            return httpx.Response(200, json={"choices": [{"message": {"annotations": [cite]}}]})
         calls.append(request.url.host)
-        if request.url.host == "api.search.brave.com":
-            number = calls.count(request.url.host)
-            return httpx.Response(200, json={"web":{"results":[{"title":"Tác phẩm",
-                "description":"Giới thiệu truyện.", "url":f"https://example.org/book/{number}"}]}})
         context = json.loads(json.loads(request.content)["messages"][-1]["content"])
         assert context["history"] == history
         decision = next(decisions)
@@ -46,7 +51,7 @@ async def test_overview_one_lookup_and_unknown_sources_rejected():
     result, calls = await exercise(iter([{"next_query":"truyện A"},
         {"next_query":"truyện B","findings":[{"text":"Unknown","ids":[9]}]}]), "overview")
     assert result.status == "insufficient" and not result.claims
-    assert calls.count("api.search.brave.com") == 1
+    assert calls.count("web") == 1
 
 
 async def test_partial_survives_provider_failure():
