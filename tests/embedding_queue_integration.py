@@ -30,7 +30,7 @@ def migrate():
     with create_engine(DSN).begin() as connection:
         connection.exec_driver_sql("CREATE TABLE author(id integer primary key,name text)")
         connection.exec_driver_sql("CREATE TABLE book(id integer primary key,name text,synopsis text,published boolean,author_id integer references author)")
-        connection.exec_driver_sql((ROOT / "deploy/f2-search/schema.sql").read_text())
+        connection.exec_driver_sql((ROOT / "f2llm/deploy/schema.sql").read_text())
         with Operations.context(MigrationContext.configure(connection)):
             migration.upgrade()
 

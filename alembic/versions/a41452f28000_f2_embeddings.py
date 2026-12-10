@@ -10,7 +10,7 @@ depends_on = None
 
 
 def upgrade():
-    sql = Path(__file__).resolve().parents[2] / "deploy/f2-search/schema.sql"
+    sql = Path(__file__).resolve().parents[2] / "f2llm/deploy/schema.sql"
     for statement in sql.read_text(encoding="utf8").split(";"):
         if statement.strip():
             op.execute(statement)

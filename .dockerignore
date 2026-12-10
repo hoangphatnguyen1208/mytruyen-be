@@ -16,4 +16,11 @@ tests/
 .env
 docker-compose.override.yml
 models/
-f2llm/
+f2llm/*
+!f2llm/deploy/
+f2llm/deploy/*
+!f2llm/deploy/schema.sql
+search_harness/
+CLAUDE.md
+CODEX_HISTORY.md
+AGENTS.md
