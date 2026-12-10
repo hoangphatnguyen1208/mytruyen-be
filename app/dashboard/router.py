@@ -9,9 +9,9 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from app.api.deps import CurrentAdmin, SessionDep
-from app.dashboard.report import catalog_query, build_report, demo_report
 from app.core.db import async_session_factory
-from app.dashboard.snapshot import build_snapshot
+from app.dashboard.report import build_report, demo_report, fetch_catalog_data
+from app.dashboard.snapshot import build_snapshot, build_snapshot_from_report
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 PAGE = Path(__file__).with_name("index.html")
@@ -21,6 +21,19 @@ refresh_task = None
 logger = logging.getLogger(__name__)
 public_snapshot = None
 public_expires = 0.0
+demo_snapshot_cache = None
+
+IssueFilter = Literal[
+    "",
+    "author",
+    "synopsis",
+    "genre",
+    "count",
+    "word_drift",
+    "index_gap",
+    "zero_chapters",
+    "outlier",
+]
 
 
 @router.get("/", include_in_schema=False)
@@ -33,20 +46,33 @@ async def sample_snapshot():
     return demo_report()
 
 
+def get_demo_snapshot():
+    global demo_snapshot_cache
+    if demo_snapshot_cache is None:
+        demo_snapshot_cache = build_snapshot_from_report(demo_report(), ttl_seconds=PUBLIC_TTL)
+    return demo_snapshot_cache
+
+
 @router.get("/snapshot")
 async def catalog_snapshot(admin: CurrentAdmin, session: SessionDep, response: Response):
     response.headers["Cache-Control"] = "private, no-store"
-    rows = (await session.execute(catalog_query())).mappings()
-    return build_report(rows, "catalog")
-
+    rows, genre_map, pipeline, query_ms = await fetch_catalog_data(session, public_only=False)
+    return build_report(rows, "catalog", genre_map=genre_map, pipeline=pipeline, query_ms=query_ms)
 
 
 async def rebuild(session):
     global public_snapshot, public_expires
     async with public_lock:
         if public_snapshot is None or monotonic() >= public_expires:
-            rows = (await session.execute(catalog_query(public_only=True))).mappings().all()
-            public_snapshot = await asyncio.to_thread(build_snapshot, rows)
+            rows, genre_map, pipeline, query_ms = await fetch_catalog_data(session, public_only=True)
+            public_snapshot = await asyncio.to_thread(
+                build_snapshot,
+                rows,
+                genre_map=genre_map,
+                pipeline=pipeline,
+                query_ms=query_ms,
+                ttl_seconds=PUBLIC_TTL,
+            )
             public_expires = monotonic() + PUBLIC_TTL
     return public_snapshot
 
@@ -95,12 +121,19 @@ async def get_public_snapshot(session):
 
 
 @router.get("/view")
-async def catalog_view(session: SessionDep, status: str = "", page: int = Query(1, ge=1),
-                       issue: Literal["", "author", "synopsis", "outlier", "count"] = ""):
-    snapshot = await get_public_snapshot(session)
+async def catalog_view(
+    session: SessionDep,
+    status: str = "",
+    genre: str = "",
+    search: str = "",
+    page: int = Query(1, ge=1),
+    issue: IssueFilter = "",
+    source: Literal["published", "demo"] = "published",
+):
+    snapshot = get_demo_snapshot() if source == "demo" else await get_public_snapshot(session)
     if status not in snapshot.summaries:
         raise HTTPException(404, "Unknown catalog status")
-    return JSONResponse(snapshot.view(status, issue, page))
+    return JSONResponse(snapshot.view(status=status, issue=issue, page=page, genre=genre, search=search))
 
 
 @router.get("/public")
@@ -109,5 +142,9 @@ async def published_catalog(session: SessionDep):
 
 
 @router.get("/report", response_class=HTMLResponse)
-async def public_eda_report(session: SessionDep):
-    return (await get_public_snapshot(session)).html
+async def public_eda_report(
+    session: SessionDep,
+    source: Literal["published", "demo"] = "published",
+):
+    snapshot = get_demo_snapshot() if source == "demo" else await get_public_snapshot(session)
+    return snapshot.html
