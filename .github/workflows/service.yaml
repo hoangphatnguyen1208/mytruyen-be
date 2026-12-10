@@ -45,7 +45,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "docker-compose.yaml,deploy/f2-search/release.sh,deploy/f2-search/probe.py"
+          source: "docker-compose.yaml,f2llm/deploy/release.sh,f2llm/deploy/probe.py,f2llm/deploy/Dockerfile.postgres"
           target: "mytruyen-releases/${{ github.run_id }}-${{ inputs.service }}"
       - name: Deploy service and verify search
         uses: appleboy/ssh-action@v1
@@ -62,5 +62,5 @@ jobs:
           script: |
             set -eu
             cd "$HOME/mytruyen-releases/$RUN_ID-$SERVICE"
-            trap 'rm -f docker-compose.yaml deploy/f2-search/release.sh deploy/f2-search/probe.py' EXIT
-            bash deploy/f2-search/release.sh "$SERVICE" "$SHA" "$RUN_ID"
+            trap 'rm -f docker-compose.yaml f2llm/deploy/release.sh f2llm/deploy/probe.py f2llm/deploy/Dockerfile.postgres' EXIT
+            bash f2llm/deploy/release.sh "$SERVICE" "$SHA" "$RUN_ID"

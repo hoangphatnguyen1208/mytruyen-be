@@ -2,10 +2,10 @@ name: F2LLM CI/CD
 on:
   push:
     branches: [master]
-    paths: ["f2llm/**","tests/embedding_queue_integration.py",".github/workflows/f2llm.yaml",".github/workflows/service.yaml","docker-compose.yaml","deploy/f2-search/release.sh","deploy/f2-search/probe.py"]
+    paths: ["f2llm/**","tests/embedding_queue_integration.py",".github/workflows/f2llm.yaml",".github/workflows/service.yaml","docker-compose.yaml"]
   pull_request:
     branches: [master]
-    paths: ["f2llm/**","tests/embedding_queue_integration.py",".github/workflows/f2llm.yaml",".github/workflows/service.yaml","docker-compose.yaml","deploy/f2-search/release.sh","deploy/f2-search/probe.py"]
+    paths: ["f2llm/**","tests/embedding_queue_integration.py",".github/workflows/f2llm.yaml",".github/workflows/service.yaml","docker-compose.yaml"]
   workflow_dispatch:
 jobs:
   release:

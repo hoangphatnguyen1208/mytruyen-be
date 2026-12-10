@@ -55,7 +55,7 @@ for _ in $(seq 1 30); do
   if curl -fsS --max-time 5 'http://127.0.0.1:8000/api/v1/search/embedding?query=truyen&limit=1' -o /dev/null; then break; fi
   sleep 2
 done
-python3 "$release/deploy/f2-search/probe.py" https://backend.mytruyen.online 1
+python3 "$release/f2llm/deploy/probe.py" https://backend.mytruyen.online 1
 echo "$run" > ".$service.run"
 if (( run >= compose_run )); then echo "$run" > .compose.run; fi
 trap - ERR

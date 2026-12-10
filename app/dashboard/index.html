@@ -1,55 +1,1088 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Catalog Insights · MyTruyen</title>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data Platform Observability · MyTruyen</title>
 <style>
-:root{font:16px/1.5 Inter,"Segoe UI",sans-serif;color:#172b35;background:#f3f6f7;--teal:#007b77;--line:#dce4e5}*{box-sizing:border-box}body{margin:0}header{background:#123638;color:white}header>div,main{max-width:1180px;margin:auto;padding:0 28px}header>div{height:64px;display:flex;align-items:center;gap:14px}header strong{font-size:21px}header small{border-left:1px solid #668080;padding-left:14px;color:#d9eeeb}main{padding-top:32px;padding-bottom:50px}h1{font-size:clamp(28px,4vw,44px);letter-spacing:-.045em;margin:0}h2{font-size:19px;margin:0 0 14px}p{margin:5px 0;color:#53656d}.top,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.toolbar{margin:24px 0 14px}.inputs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}button,select,input{font:inherit;padding:8px 12px;border:1px solid #b4c6c6;border-radius:7px;background:white;color:inherit}button{cursor:pointer}button:hover,button:focus-visible{border-color:var(--teal);background:#edf7f5}.kpis,.plots{display:grid;gap:16px}.kpis{grid-template-columns:repeat(4,1fr)}.plots{grid-template-columns:1fr 1fr;margin:16px 0}.card{border:1px solid var(--line);border-radius:14px;background:white;padding:20px}.kpis .card:first-child{background:#164747;color:white}.kpis .card:first-child small{color:#cee6e4}.metric{font-size:34px;font-weight:680;display:block;font-variant-numeric:tabular-nums;letter-spacing:-.04em}small{color:#62767b}.bar{display:grid;grid-template-columns:minmax(110px,1fr) 2fr 3ch;align-items:center;gap:12px;width:100%;text-align:left;padding:7px 4px;border:0;font-size:14px}.bar[aria-pressed=true]{background:#d9efeb}.track{height:13px;background:#edf2f2;border-radius:6px;overflow:hidden}.fill{display:block;height:100%;background:#218b83}.hist{display:flex;align-items:stretch;gap:7px;height:150px}.bin{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:13px}.column{width:70%;background:#527895;border-radius:5px 5px 0 0}.bin span{min-height:22px}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;margin-top:12px;text-align:left}th,td{padding:10px;border-bottom:1px solid var(--line);font-size:14px}th{color:#455e67;background:#f5f8f8}td:first-child{font-weight:600}.foot{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:12px}details{margin-top:16px}summary{cursor:pointer;font-weight:600}button:disabled{opacity:.5;cursor:default}#notice{min-height:1.5em} @media(max-width:740px){.kpis{grid-template-columns:1fr 1fr}.plots{grid-template-columns:1fr}main,header>div{padding-left:15px;padding-right:15px}.card{padding:14px}}
-</style></head><body>
-<header><div><strong>MyTruyen</strong><small>Catalog Insights</small></div></header>
-<main><div class="top"><div><h1>Chất lượng catalog</h1><p id="source">Đang tải dữ liệu…</p></div><div class="inputs"><a href="report">Xem báo cáo Auto-EDA</a><a href="report" download="MyTruyen-Auto-EDA.html">Tải HTML</a><button id="refresh">Làm mới</button></div></div>
-<p id="notice" role="status"></p>
-<div class="toolbar"><h2>Tổng quan</h2><label>Trạng thái truyện <select id="status"><option value="">Tất cả</option></select></label></div>
-<section class="kpis" aria-label="Chỉ số catalog">
-<div class="card"><small>Tổng truyện</small><b class="metric" id="total">—</b></div><div class="card"><small>Truyện cần rà soát</small><b class="metric" id="flagged">—</b></div><div class="card"><small>Tỷ lệ cần rà soát</small><b class="metric" id="rate">—</b></div><div class="card"><small>Trung vị số chương</small><b class="metric" id="median">—</b></div></section>
-<div class="plots"><section class="card"><h2>Số truyện theo vấn đề</h2><div id="bars"></div></section><section class="card"><h2>Phân phối số chương</h2><div id="hist" class="hist"></div><small>Số truyện trong từng khoảng chương</small></section></div>
-<section class="card"><div class="top"><h2>Truyện cần rà soát</h2><select id="issue" aria-label="Lọc theo vấn đề"><option value="">Tất cả vấn đề</option></select></div><div class="scroll"><table><thead><tr><th>Truyện</th><th>Trạng thái</th><th>Chương ghi nhận</th><th>Chương thực đếm</th><th>Vấn đề</th></tr></thead><tbody id="rows"></tbody></table></div><div class="foot"><small id="range"></small><div><button id="prev">Trước</button> <button id="next">Sau</button></div></div></section>
-<details class="card"><summary>Cách tính số liệu</summary><p>Mỗi truyện góp một lần vào chỉ số cần rà soát dù có nhiều vấn đề. Số chương thực đếm chỉ tính chương đã xuất bản. Ngoại lệ là số chương ngoài khoảng Q1 − 1,5 × IQR đến Q3 + 1,5 × IQR, so với nhóm cùng trạng thái có ít nhất 8 truyện. Ngoại lệ là tín hiệu để kiểm tra.</p></details>
-</main><script>
-const el=id=>document.getElementById(id);
-const names={author:'Thiếu tác giả',synopsis:'Thiếu mô tả',count:'Lệch số chương',outlier:'Số chương ngoại lệ'};
-const num=n=>n.toLocaleString('vi-VN');
-let page=1,version=0;
-function node(tag,text,cls){const n=document.createElement(tag);if(text!==null)n.textContent=text;if(cls)n.className=cls;return n}
-for(const [key,value] of Object.entries(names))el('issue').add(new Option(value,key));
-function draw(data){
- const summary=data.summary;
- el('total').textContent=num(summary.total);el('flagged').textContent=num(summary.flagged);
- el('rate').textContent=summary.total?num(Math.round(1000*summary.flagged/summary.total)/10)+'%':'—';
- el('median').textContent=summary.median===null?'—':num(summary.median);
- el('bars').replaceChildren();
- for(const [key,label] of Object.entries(names)){
-  const amount=summary.rules[key];
-  const bar=node('button',null,'bar'),track=node('span',null,'track'),fill=node('span',null,'fill');
-  fill.style.width=(100*amount/Math.max(1,summary.total))+'%';track.append(fill);
-  bar.append(node('span',label),track,node('b',num(amount)));bar.setAttribute('aria-pressed',el('issue').value===key);
-  bar.onclick=()=>{el('issue').value=el('issue').value===key?'':key;page=1;reload()};el('bars').append(bar);
- }
- const frequencies=Object.values(summary.histogram);
- el('hist').replaceChildren();Object.entries(summary.histogram).forEach(([label,frequency])=>{const col=node('div',null,'bin'),rect=node('i',null,'column');rect.style.height=(95*frequency/Math.max(1,...frequencies))+'px';col.append(node('b',num(frequency)),rect,node('span',label));el('hist').append(col)});
- const total=data.total_matches;
- page=data.page;el('rows').replaceChildren();
- for(const b of data.books){const tr=node('tr',null);for(const value of [b.name,b.status,b.recorded,b.actual,b.issues.map(i=>names[i]).join(' · ')])tr.append(node('td',value));el('rows').append(tr)}
- el('range').textContent=total?((page-1)*15+1)+'–'+Math.min(page*15,total)+' / '+num(total)+' truyện':'Không có truyện trong bộ lọc này.';
- el('prev').disabled=page===1;el('next').disabled=page*15>=total;
+:root{
+  font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif;
+  color:#172b35;
+  background:#f2f5f6;
+  --ink:#123638;
+  --teal:#007b77;
+  --teal-soft:#e6f4f1;
+  --slate:#4d646d;
+  --line:#dce4e6;
+  --coral:#c8553d;
+  --amber:#d9822b;
+  --blue:#4a738c;
+  --card:#ffffff;
 }
-async function load(){
- const request=++version;const res=await fetch('view?'+new URLSearchParams({status:el('status').value,issue:el('issue').value,page}),{credentials:'omit'});
- if(request!==version)return;
- if(!res.ok)throw Error('Không tải được dữ liệu ('+res.status+').');
- const data=await res.json();if(request!==version)return;
- const status=el('status'),old=status.value;status.replaceChildren(new Option('Tất cả',''));for(const s of data.statuses)status.add(new Option(s,s));if([...status.options].some(o=>o.value===old))status.value=old;
- el('source').textContent='Catalog MyTruyen · truyện đã xuất bản · cập nhật mỗi 15 phút'+' · Phân tích lúc '+new Date(data.generated_at).toLocaleString('vi-VN');
- el('notice').textContent='';draw(data);
+*{box-sizing:border-box}
+body{margin:0}
+header{background:var(--ink);color:#fff;border-bottom:3px solid var(--teal)}
+header>div,main{max-width:1280px;margin:auto;padding:0 24px}
+header>div{min-height:62px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand strong{font-size:20px;letter-spacing:-.02em}
+.brand span{border-left:1px solid #4e7375;padding-left:12px;color:#cde7e4;font-size:13.5px}
+.pill-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.18);color:#e4f4f2;font-size:12px;padding:3px 9px;border-radius:999px;font-variant-numeric:tabular-nums}
+main{padding-top:24px;padding-bottom:56px}
+h1{font-size:clamp(26px,3.4vw,38px);letter-spacing:-.035em;margin:0;color:var(--ink)}
+h2{font-size:17px;margin:0 0 4px;color:var(--ink)}
+h3{font-size:14px;margin:18px 0 8px;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}
+p{margin:4px 0;color:var(--slate)}
+small{color:#5e747c}
+.top,.toolbar,.card-head,.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.actions,.filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toolbar{margin:16px 0;padding:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+label.ctrl{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--slate);font-weight:500}
+button,select,input,a.btn{
+  font:inherit;font-size:13.5px;padding:7px 11px;border:1px solid #b8c9cb;border-radius:8px;
+  background:#fff;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;gap:6px
 }
-function reload(){load().catch(e=>el('notice').textContent=e.message)}
-el('status').onchange=el('issue').onchange=()=>{page=1;reload()};el('refresh').onclick=reload;el('prev').onclick=()=>{page--;reload()};el('next').onclick=()=>{page++;reload()};
-setInterval(()=>{if(!document.hidden)reload()},900000);reload();
-</script></body></html>
+button,a.btn{cursor:pointer}
+button:hover,a.btn:hover,button:focus-visible,select:focus-visible,input:focus-visible{border-color:var(--teal);outline:none;background:#eff8f6}
+button.primary{background:var(--teal);color:#fff;border-color:var(--teal)}
+button.primary:hover{background:#026662}
+button:disabled{opacity:.45;cursor:default}
+.seg{display:inline-flex;border:1px solid #b8c9cb;border-radius:8px;overflow:hidden;background:#fff}
+.seg button{border:0;border-radius:0;padding:6px 11px}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#notice{min-height:1.2em;font-size:13.5px;color:var(--coral);margin:6px 0}
+.empty-banner{display:none;margin:12px 0;padding:14px 16px;border-radius:12px;background:#fff8eb;border:1px solid #f0d29c;color:#6c470b;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.empty-banner.show{display:flex}
+
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.card{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:16px 18px}
+.kpi-card{display:flex;flex-direction:column;justify-content:space-between;min-height:132px}
+.kpi-card.hero{background:linear-gradient(135deg,#123638,#184f50);color:#fff;border-color:#123638}
+.kpi-card.hero small,.kpi-card.hero .sub{color:#c9e4e1}
+.metric{font-size:29px;font-weight:720;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.035em;margin:6px 0 4px}
+.sub{font-size:12.5px;color:#5b7178;font-variant-numeric:tabular-nums}
+.dq-mini{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:6px;font-size:11.5px}
+.dq-mini div{display:flex;justify-content:space-between;gap:6px}
+
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.span-2{grid-column:span 2}
+.chart-sub{font-size:12.5px;color:#61777e;margin:0 0 12px}
+.chart-box{width:100%;overflow-x:auto}
+.chart-box svg{width:100%;height:auto;display:block}
+
+.rule-list{display:flex;flex-direction:column;gap:4px}
+.rule-btn{display:grid;grid-template-columns:minmax(130px,1.25fr) 1.7fr 4.5ch;align-items:center;gap:10px;width:100%;text-align:left;padding:6px 8px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:13px}
+.rule-btn:hover{background:#f3f9f8;border-color:#d2e6e3}
+.rule-btn[aria-pressed=true]{background:#d7efeb;border-color:var(--teal);font-weight:600}
+.track{height:11px;background:#edf2f3;border-radius:999px;overflow:hidden}
+.fill{display:block;height:100%;border-radius:999px}
+.rule-dim{display:block;font-size:11px;color:#6d838a;font-weight:400}
+
+.pipe-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0 14px}
+.pipe-node{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#f8fbfb}
+.pipe-node small{display:block;font-size:11.5px}
+.pipe-node b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+.stacked-bar{height:18px;border-radius:999px;overflow:hidden;display:flex;background:#edf2f3;margin:8px 0}
+.stacked-bar span{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#4f666e;margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#f5f8f9;color:#445c65;font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11.5px;margin:1px 3px 1px 0;background:#eef5f5;color:#1b4f52;border:1px solid #d2e4e4;white-space:nowrap}
+.badge.warn{background:#fdf0ec;color:#9d3721;border-color:#f3cdc2}
+.badge.amber{background:#fef6e8;color:#91520a;border-color:#f3d8a8}
+.delta-neg{color:var(--coral);font-weight:600}
+.delta-pos{color:var(--amber);font-weight:600}
+.delta-zero{color:var(--teal)}
+
+.tooltip{
+  position:fixed;pointer-events:none;z-index:50;display:none;
+  background:#112c2f;color:#f2fbfa;padding:8px 10px;border-radius:8px;
+  font-size:12.5px;line-height:1.4;max-width:280px;box-shadow:0 8px 24px rgba(0,0,0,.22)
+}
+details.arch{margin-top:16px}
+details.arch summary{cursor:pointer;font-weight:650;color:var(--ink)}
+.arch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px}
+.arch-box{background:#f7fbfb;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13.5px}
+.arch-box strong{display:block;margin-bottom:4px;color:var(--ink)}
+
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}.grid-3{grid-template-columns:1fr 1fr}.span-2{grid-column:span 1}}
+@media(max-width:740px){.kpis,.grid-2,.grid-3,.pipe-flow{grid-template-columns:1fr}main,header>div{padding-left:14px;padding-right:14px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="brand">
+      <strong>MyTruyen</strong>
+      <span>Data Platform Observability &amp; Catalog Profiling</span>
+    </div>
+    <div class="pill-bar" id="telemetry-pills">
+      <span class="pill">Grain: 1 row / book</span>
+      <span class="pill" id="pill-query">SQL: —</span>
+      <span class="pill" id="pill-build">Build: —</span>
+      <span class="pill" id="pill-ttl">TTL: —</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="top">
+    <div>
+      <h1>Catalog Data Quality &amp; Pipeline Health</h1>
+      <p id="source">Đang tải snapshot dữ liệu…</p>
+    </div>
+    <div class="actions">
+      <div class="seg" role="group" aria-label="Nguồn dữ liệu">
+        <button id="src-published" aria-pressed="true">Catalog trực tiếp</button>
+        <button id="src-demo" aria-pressed="false">Demo (40 truyện)</button>
+      </div>
+      <a class="btn" id="report-link" href="report">Xem Auto-EDA</a>
+      <a class="btn" id="download-link" href="report" download="MyTruyen-Data-Platform-EDA.html">Tải HTML</a>
+      <button id="refresh" class="primary">Làm mới</button>
+    </div>
+  </div>
+
+  <p id="notice" role="status"></p>
+  <div class="empty-banner" id="empty-banner">
+    <span>Catalog trực tiếp hiện chưa có truyện xuất bản trong môi trường này. Bạn có thể chuyển sang <b>Bộ dữ liệu Demo (40 truyện)</b> để xem đầy đủ biểu đồ &amp; chỉ số Data Platform.</span>
+    <button id="switch-demo" class="primary">Mở dữ liệu Demo</button>
+  </div>
+
+  <div class="toolbar">
+    <div class="filters">
+      <label class="ctrl">Trạng thái <select id="status"><option value="">Tất cả</option></select></label>
+      <label class="ctrl">Thể loại <select id="genre"><option value="">Tất cả</option></select></label>
+      <label class="ctrl">Quy tắc DQ <select id="issue"><option value="">Tất cả vấn đề</option></select></label>
+      <label class="ctrl">Tìm truyện <input id="search" type="search" placeholder="Nhập tên truyện…" size="18"></label>
+      <button id="reset-filters">Xóa bộ lọc</button>
+    </div>
+    <small id="scope-note">Phạm vi: Toàn bộ catalog</small>
+  </div>
+
+  <!-- 1. EXECUTIVE KPI STRIP -->
+  <section class="kpis" aria-label="Chỉ số nền tảng dữ liệu">
+    <div class="card kpi-card hero">
+      <small>DQ Health Score</small>
+      <b class="metric" id="kpi-score">—</b>
+      <div class="dq-mini" id="dq-dims"></div>
+    </div>
+    <div class="card kpi-card">
+      <small>Tổng truyện (Book Grain)</small>
+      <b class="metric" id="kpi-total">—</b>
+      <span class="sub" id="kpi-chapters-views">—</span>
+    </div>
+    <div class="card kpi-card">
+      <small>Truyện cần rà soát</small>
+      <b class="metric" id="kpi-flagged">—</b>
+      <span class="sub" id="kpi-rate">—</span>
+    </div>
+    <div class="card kpi-card">
+      <small>Trung vị / P95 chương</small>
+      <b class="metric" id="kpi-median">—</b>
+      <span class="sub" id="kpi-quantiles">—</span>
+    </div>
+    <div class="card kpi-card">
+      <small>Drift số chương (MAE)</small>
+      <b class="metric" id="kpi-drift">—</b>
+      <span class="sub" id="kpi-drift-sub">—</span>
+    </div>
+    <div class="card kpi-card">
+      <small>pgvector Sync Coverage</small>
+      <b class="metric" id="kpi-vector">—</b>
+      <span class="sub" id="kpi-vector-sub">—</span>
+    </div>
+  </section>
+
+  <!-- 2. DATA QUALITY & RECONCILIATION -->
+  <h3>1 · Data Quality &amp; Reconciliation</h3>
+  <div class="grid-3">
+    <section class="card">
+      <h2>Vi phạm theo quy tắc DQ</h2>
+      <p class="chart-sub">Nhấn vào từng quy tắc để lọc bảng truyện bên dưới</p>
+      <div class="rule-list" id="rule-bars"></div>
+    </section>
+    <section class="card">
+      <h2>Phân phối độ lệch số chương (Drift)</h2>
+      <p class="chart-sub">Chênh lệch <code>recorded − actual</code> (lệch âm vs khớp vs lệch dương)</p>
+      <div class="chart-box" id="chart-drift"></div>
+    </section>
+    <section class="card">
+      <h2>Ma trận đồng xuất hiện lỗi (Co-occurrence)</h2>
+      <p class="chart-sub">Phát hiện các lỗi thường đi cùng nhau để truy vết nguyên nhân gốc</p>
+      <div class="chart-box" id="chart-cooc"></div>
+    </section>
+  </div>
+
+  <!-- 3. STATISTICAL PROFILING & HEAVY-TAIL -->
+  <h3>2 · Statistical Profiling &amp; Heavy-Tail Analysis</h3>
+  <div class="grid-2">
+    <section class="card">
+      <h2>Phân phối số chương &amp; Đường tích lũy</h2>
+      <p class="chart-sub">Số truyện theo khoảng chương (cột) và % tích lũy (đường)</p>
+      <div class="chart-box" id="chart-hist"></div>
+    </section>
+    <section class="card">
+      <h2>Boxplot số chương theo trạng thái</h2>
+      <p class="chart-sub">Min · Q1 · Trung vị · Q3 · P95 · Max (tự chuyển thang log khi đuôi dài)</p>
+      <div class="chart-box" id="chart-box"></div>
+    </section>
+    <section class="card">
+      <h2>Đường cong Lorenz / Pareto &amp; Gini</h2>
+      <p class="chart-sub" id="lorenz-sub">Mức độ tập trung lượt xem và số chương trên nhóm đầu</p>
+      <div class="chart-box" id="chart-lorenz"></div>
+    </section>
+    <section class="card">
+      <h2>Tương quan Số chương vs Lượt xem (Log-Log)</h2>
+      <p class="chart-sub" id="scatter-sub">Hệ số hạng Spearman ρ · phân tách truyện sạch và truyện có dấu hiệu DQ</p>
+      <div class="chart-box" id="chart-scatter"></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-bottom:14px">
+    <h2>Bảng phân vị &amp; mô-men thống kê (Quantiles &amp; Moments)</h2>
+    <p class="chart-sub">So sánh phân phối số chương toàn catalog và từng trạng thái</p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Nhóm</th><th class="num">n</th><th class="num">Min</th><th class="num">P10</th>
+            <th class="num">Q1</th><th class="num">P50</th><th class="num">Mean</th><th class="num">Q3</th>
+            <th class="num">P90</th><th class="num">P95</th><th class="num">P99</th><th class="num">Max</th>
+            <th class="num">Std</th><th class="num">Skew</th>
+          </tr>
+        </thead>
+        <tbody id="quantile-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4. FRESHNESS, TIME-SERIES & DOWNSTREAM PIPELINE -->
+  <h3>3 · Freshness SLA, Cohort Trend &amp; Downstream Pipeline Observability</h3>
+  <div class="grid-2">
+    <section class="card">
+      <h2>Xu hướng nhập mới &amp; tỷ lệ lỗi DQ theo tháng</h2>
+      <p class="chart-sub">Cohort theo <code>published_at / created_at</code> (cột: số truyện, đường: % lỗi DQ)</p>
+      <div class="chart-box" id="chart-cohort"></div>
+    </section>
+    <section class="card">
+      <h2>Độ tươi dữ liệu (Freshness) &amp; Ongoing SLA</h2>
+      <p class="chart-sub" id="freshness-sub">Tuổi cập nhật gần nhất theo <code>new_chap_at</code></p>
+      <div class="chart-box" id="chart-freshness"></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-bottom:14px">
+    <div class="card-head">
+      <div>
+        <h2>Downstream Search Pipeline (PostgreSQL → Outbox → pgvector) &amp; Storage Integrity</h2>
+        <p class="chart-sub" id="pipe-desc">Đối soát tính toàn vẹn giữa bảng nguồn và chỉ mục vector tìm kiếm F2LLM</p>
+      </div>
+      <span class="badge" id="pipe-status-badge">—</span>
+    </div>
+    <div class="pipe-flow" id="pipe-nodes"></div>
+    <div class="stacked-bar" id="pipe-bar" aria-label="Tỷ trọng trạng thái đồng bộ vector"></div>
+    <div class="legend" id="pipe-legend"></div>
+  </section>
+
+  <!-- 5. DIMENSION SLICING: GENRE -->
+  <h3>4 · Multi-Dimension Slicing (Thể loại — M:N Bridge Table)</h3>
+  <section class="card" style="margin-bottom:14px">
+    <div class="card-head">
+      <div>
+        <h2>Quy mô &amp; tỷ lệ lỗi DQ theo Thể loại (Top 12)</h2>
+        <p class="chart-sub">Nhấn vào thanh thể loại để lọc nhanh · Một truyện có thể thuộc nhiều thể loại nên KPI tổng luôn giữ ở book grain</p>
+      </div>
+    </div>
+    <div class="chart-box" id="chart-genre"></div>
+  </section>
+
+  <!-- 6. ISSUE TRIAGE TABLE -->
+  <h3>5 · Issue Triage &amp; Record Drill-Down</h3>
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>Danh sách truyện cần rà soát</h2>
+        <p class="chart-sub">Phân trang từ snapshot đã tổng hợp sẵn, hỗ trợ lọc theo trạng thái, thể loại, quy tắc và tên truyện</p>
+      </div>
+      <small id="range">—</small>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Truyện</th>
+            <th>Trạng thái</th>
+            <th>Thể loại</th>
+            <th class="num">Ghi nhận</th>
+            <th class="num">Thực đếm</th>
+            <th class="num">Chênh lệch</th>
+            <th class="num">Lượt xem</th>
+            <th>Dấu hiệu DQ</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="foot">
+      <small id="page-info"></small>
+      <div class="actions">
+        <button id="prev">← Trước</button>
+        <button id="next">Sau →</button>
+      </div>
+    </div>
+  </section>
+
+  <details class="card arch">
+    <summary>Kiến trúc &amp; phương pháp Data Platform (Ghi chú kỹ thuật)</summary>
+    <div class="arch-grid">
+      <div class="arch-box">
+        <strong>1. Grain Preservation &amp; Chống Fan-out</strong>
+        Truy vấn gốc chạy ở grain <code>1 row / book</code>. Các bảng con <code>chapter</code>, <code>chapter_content</code>, <code>book_genre_link</code>, <code>book_tag_link</code> được pre-aggregate qua CTE theo <code>book_id</code>; mapping thể loại N-N truy vấn tách bảng cầu để không làm nhân bản số chương hay lượt xem.
+      </div>
+      <div class="arch-box">
+        <strong>2. 4 Chiều Data Quality &amp; Reconciliation</strong>
+        Đo đồng thời Completeness (tác giả, mô tả, thể loại), Consistency (đối soát <code>chapter_count</code> &amp; <code>word_count</code>), Integrity (đứt quãng <code>chapter.index</code>, chương thiếu <code>chapter_content</code>) và Validity (xuất bản 0 chương, ngoại lệ Tukey IQR nhóm n ≥ 8).
+      </div>
+      <div class="arch-box">
+        <strong>3. Downstream CDC &amp; Vector Index Sync</strong>
+        Kiểm tra trực tiếp <code>mytruyen_search.source_books</code> đối chiếu <code>book_embedding.content_hash = md5(document)</code> và độ trễ hàng đợi transactional outbox <code>embedding_outbox</code> trước khi đẩy sang RabbitMQ / F2LLM.
+      </div>
+      <div class="arch-box">
+        <strong>4. Serving Layer &amp; Snapshot Caching</strong>
+        Refresh nền theo cơ chế stale-while-revalidate (TTL 15 phút), tính sẵn tóm tắt theo nhóm và báo cáo HTML/SVG trong bộ nhớ để phân trang <code>/view</code> đạt độ trễ thấp mà không đánh vào PostgreSQL mỗi lượt mở trang.
+      </div>
+    </div>
+  </details>
+</main>
+
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const el = id => document.getElementById(id);
+const tip = el('tooltip');
+
+const RULE_META = {
+  author:        {label: 'Thiếu tác giả',          dim: 'Completeness', color: '#218b83'},
+  synopsis:      {label: 'Thiếu mô tả',            dim: 'Completeness', color: '#218b83'},
+  genre:         {label: 'Thiếu thể loại',         dim: 'Completeness', color: '#218b83'},
+  count:         {label: 'Lệch số chương',         dim: 'Consistency',  color: '#d9822b'},
+  word_drift:    {label: 'Lệch số từ',             dim: 'Consistency',  color: '#d9822b'},
+  index_gap:     {label: 'Đứt quãng thứ tự chương',dim: 'Integrity',    color: '#c8553d'},
+  zero_chapters: {label: 'Xuất bản 0 chương',      dim: 'Validity',     color: '#8f3f65'},
+  outlier:       {label: 'Ngoại lệ thống kê',      dim: 'Validity',     color: '#4a738c'},
+};
+
+const SHORT_RULE = {
+  author: 'Tác giả', synopsis: 'Mô tả', genre: 'Thể loại', count: 'Lệch ch.',
+  word_drift: 'Lệch từ', index_gap: 'Đứt idx', zero_chapters: '0 ch.', outlier: 'IQR'
+};
+
+const num = n => (n === null || n === undefined || Number.isNaN(n)) ? '—' : Number(n).toLocaleString('vi-VN');
+const fmtDec = (n, d = 1) => (n === null || n === undefined || Number.isNaN(n)) ? '—' : Number(n).toLocaleString('vi-VN', {maximumFractionDigits: d});
+const compact = n => {
+  if (n === null || n === undefined) return '—';
+  if (n >= 1e6) return fmtDec(n / 1e6, 2) + 'M';
+  if (n >= 1e3) return fmtDec(n / 1e3, 1) + 'K';
+  return num(n);
+};
+
+function node(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== null && text !== undefined) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+function svgEl(tag, attrs = {}, text = null) {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+  if (text !== null) n.textContent = text;
+  return n;
+}
+function bindTip(target, lines) {
+  target.style.cursor = 'pointer';
+  target.addEventListener('mouseenter', e => {
+    tip.replaceChildren();
+    lines.forEach((line, idx) => {
+      const div = node('div', line);
+      if (idx === 0) div.style.fontWeight = '700';
+      tip.append(div);
+    });
+    tip.style.display = 'block';
+    moveTip(e);
+  });
+  target.addEventListener('mousemove', moveTip);
+  target.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+}
+function moveTip(e) {
+  const x = Math.min(window.innerWidth - tip.offsetWidth - 12, e.clientX + 14);
+  const y = Math.min(window.innerHeight - tip.offsetHeight - 12, e.clientY + 14);
+  tip.style.left = Math.max(8, x) + 'px';
+  tip.style.top = Math.max(8, y) + 'px';
+}
+
+const params = new URLSearchParams(location.search);
+let currentSource = params.get('source') === 'demo' || params.get('demo') === '1' ? 'demo' : 'published';
+let page = 1;
+let version = 0;
+
+for (const [k, meta] of Object.entries(RULE_META)) {
+  el('issue').add(new Option(meta.label, k));
+}
+
+function syncSourceButtons() {
+  el('src-published').setAttribute('aria-pressed', String(currentSource === 'published'));
+  el('src-demo').setAttribute('aria-pressed', String(currentSource === 'demo'));
+  const reportHref = currentSource === 'demo' ? 'report?source=demo' : 'report';
+  el('report-link').href = reportHref;
+  el('download-link').href = reportHref;
+}
+
+function renderRuleBars(summary) {
+  const host = el('rule-bars');
+  host.replaceChildren();
+  const total = Math.max(1, summary.total);
+  for (const [key, meta] of Object.entries(RULE_META)) {
+    const amount = summary.rules[key] || 0;
+    const btn = node('button', null, 'rule-btn');
+    const lbl = node('span', meta.label);
+    lbl.append(node('span', meta.dim, 'rule-dim'));
+    const track = node('span', null, 'track');
+    const fill = node('span', null, 'fill');
+    fill.style.width = (100 * amount / total).toFixed(1) + '%';
+    fill.style.background = meta.color;
+    track.append(fill);
+    const val = node('b', num(amount));
+    val.style.textAlign = 'right';
+    btn.append(lbl, track, val);
+    btn.setAttribute('aria-pressed', String(el('issue').value === key));
+    btn.onclick = () => {
+      el('issue').value = el('issue').value === key ? '' : key;
+      page = 1;
+      reload();
+    };
+    host.append(btn);
+  }
+}
+
+function renderDriftChart(drift) {
+  const host = el('chart-drift');
+  host.replaceChildren();
+  const entries = Object.entries(drift.buckets);
+  const maxVal = Math.max(1, ...entries.map(([, v]) => v));
+  const svg = svgEl('svg', {viewBox: '0 0 380 230', role: 'img', 'aria-label': 'Phân phối độ lệch số chương'});
+  entries.forEach(([label, count], i) => {
+    const y = 14 + i * 29;
+    const w = (180 * count) / maxVal;
+    const color = label.startsWith('0') ? '#007b77' : (label.startsWith('-') || label.startsWith('≤')) ? '#c8553d' : '#d9822b';
+    svg.append(svgEl('text', {x: 4, y: y + 13, 'font-size': 12, fill: '#28454d'}, label));
+    svg.append(svgEl('rect', {x: 84, y: y + 1, width: 180, height: 15, rx: 4, fill: '#edf2f3'}));
+    const bar = svgEl('rect', {x: 84, y: y + 1, width: Math.max(count ? 3 : 0, w).toFixed(1), height: 15, rx: 4, fill: color});
+    bindTip(bar, [`Khoảng lệch: ${label}`, `Số truyện: ${num(count)}`, `MAE toàn tập: ${fmtDec(drift.mae, 2)} chương`]);
+    svg.append(bar);
+    svg.append(svgEl('text', {x: 274, y: y + 13, 'font-size': 12, 'font-weight': 600, fill: '#18383a'}, num(count)));
+  });
+  const foot = `Khớp: ${num(drift.exact)} · Lệch dương: ${num(drift.over_recorded)} · Lệch âm: ${num(drift.under_recorded)}`;
+  svg.append(svgEl('text', {x: 4, y: 224, 'font-size': 11, fill: '#5f767d'}, foot));
+  host.append(svg);
+}
+
+function renderCooccurrence(cooc) {
+  const host = el('chart-cooc');
+  host.replaceChildren();
+  const keys = cooc.keys;
+  const n = keys.length;
+  const cell = 31;
+  const padL = 72;
+  const padT = 56;
+  const W = padL + n * cell + 8;
+  const H = padT + n * cell + 10;
+  const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Ma trận đồng xuất hiện lỗi'});
+  const maxDiag = Math.max(1, ...keys.map((_, i) => cooc.matrix[i][i]));
+  const maxOff = Math.max(1, cooc.max_off_diag || 0);
+
+  keys.forEach((k, idx) => {
+    const label = SHORT_RULE[k] || k;
+    const colX = padL + idx * cell + cell / 2;
+    const t = svgEl('text', {
+      x: colX, y: padT - 8, 'font-size': 10.5, fill: '#355059',
+      transform: `rotate(-35 ${colX} ${padT - 8})`, 'text-anchor': 'start'
+    }, label);
+    svg.append(t);
+    svg.append(svgEl('text', {
+      x: padL - 6, y: padT + idx * cell + cell * 0.65,
+      'font-size': 10.5, fill: '#355059', 'text-anchor': 'end'
+    }, label));
+  });
+
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const val = cooc.matrix[r][c];
+      const isDiag = r === c;
+      const ratio = val === 0 ? 0 : (isDiag ? 0.25 + 0.75 * (val / maxDiag) : 0.2 + 0.8 * (val / maxOff));
+      const fill = val === 0 ? '#f4f7f8' : (isDiag ? `rgba(0,123,119,${ratio.toFixed(2)})` : `rgba(200,85,61,${ratio.toFixed(2)})`);
+      const rect = svgEl('rect', {
+        x: padL + c * cell + 2, y: padT + r * cell + 2,
+        width: cell - 4, height: cell - 4, rx: 4, fill, stroke: '#e2eaeb'
+      });
+      bindTip(rect, [
+        isDiag ? RULE_META[keys[r]].label : `${RULE_META[keys[r]].label} + ${RULE_META[keys[c]].label}`,
+        `Số truyện trùng: ${num(val)}`
+      ]);
+      svg.append(rect);
+      if (val > 0) {
+        svg.append(svgEl('text', {
+          x: padL + c * cell + cell / 2, y: padT + r * cell + cell * 0.66,
+          'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600,
+          fill: ratio > 0.55 ? '#fff' : '#172b35', 'pointer-events': 'none'
+        }, String(val)));
+      }
+    }
+  }
+  host.append(svg);
+}
+
+function renderHistogram(histogram, total) {
+  const host = el('chart-hist');
+  host.replaceChildren();
+  const entries = Object.entries(histogram);
+  const maxFreq = Math.max(1, ...entries.map(([, v]) => v));
+  const W = 520, H = 225, padL = 40, padR = 40, padT = 22, padB = 34;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Phân phối số chương'});
+  svg.append(svgEl('rect', {x: padL, y: padT, width: plotW, height: plotH, fill: '#f8fbfb', stroke: '#dce5e6'}));
+
+  const slotW = plotW / entries.length;
+  const barW = slotW * 0.56;
+  let running = 0;
+  const linePts = [];
+  entries.forEach(([label, freq], i) => {
+    running += freq;
+    const cumPct = total ? (100 * running) / total : 0;
+    const cx = padL + slotW * (i + 0.5);
+    const bh = (plotH - 12) * (freq / maxFreq);
+    const by = padT + plotH - bh;
+    const rect = svgEl('rect', {x: (cx - barW / 2).toFixed(1), y: by.toFixed(1), width: barW.toFixed(1), height: bh.toFixed(1), rx: 4, fill: '#4a738c'});
+    bindTip(rect, [`Khoảng chương: ${label}`, `Số truyện: ${num(freq)} (${total ? fmtDec(100 * freq / total, 1) : 0}%)`, `Tích lũy: ${fmtDec(cumPct, 1)}%`]);
+    svg.append(rect);
+    svg.append(svgEl('text', {x: cx, y: by - 5, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: '#1d3c47'}, num(freq)));
+    svg.append(svgEl('text', {x: cx, y: H - 12, 'text-anchor': 'middle', 'font-size': 11.5, fill: '#3f5a63'}, label));
+    const cy = padT + plotH - (plotH - 10) * (cumPct / 100);
+    linePts.push([cx, cy, cumPct, label]);
+  });
+
+  if (linePts.length > 1) {
+    svg.append(svgEl('polyline', {
+      fill: 'none', stroke: '#007b77', 'stroke-width': 2.2,
+      points: linePts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
+    }));
+  }
+  linePts.forEach(([cx, cy, cumPct, label]) => {
+    const dot = svgEl('circle', {cx: cx.toFixed(1), cy: cy.toFixed(1), r: 3.5, fill: '#007b77', stroke: '#fff', 'stroke-width': 1.2});
+    bindTip(dot, [`Khoảng ≤ ${label}`, `Tích lũy: ${fmtDec(cumPct, 1)}% catalog`]);
+    svg.append(dot);
+  });
+  svg.append(svgEl('text', {x: W - 4, y: padT + 8, 'text-anchor': 'end', 'font-size': 10.5, fill: '#007b77'}, '100%'));
+  svg.append(svgEl('text', {x: W - 4, y: padT + plotH, 'text-anchor': 'end', 'font-size': 10.5, fill: '#007b77'}, '0%'));
+  host.append(svg);
+}
+
+function renderBoxplot(byStatus) {
+  const host = el('chart-box');
+  host.replaceChildren();
+  const groups = Object.entries(byStatus).filter(([, s]) => s.n > 0);
+  if (!groups.length) {
+    host.append(node('p', 'Chưa có dữ liệu nhóm trạng thái.', 'chart-sub'));
+    return;
+  }
+  const gMax = Math.max(...groups.map(([, s]) => s.maximum));
+  const useLog = gMax >= 50;
+  const W = 520, padL = 138, padR = 24;
+  const plotW = W - padL - padR;
+  const H = Math.max(130, 44 * groups.length + 52);
+  const scale = v => {
+    if (gMax <= 0) return padL;
+    const ratio = useLog ? Math.log1p(Math.max(0, v)) / Math.log1p(gMax) : Math.max(0, v) / gMax;
+    return padL + plotW * ratio;
+  };
+  const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Boxplot số chương theo trạng thái'});
+  groups.forEach(([name, s], i) => {
+    const y = 30 + i * 44;
+    const xMin = scale(s.minimum), xQ1 = scale(s.q1), xMed = scale(s.median), xQ3 = scale(s.q3), xP95 = scale(s.p95), xMax = scale(s.maximum);
+    svg.append(svgEl('text', {x: 4, y: y + 4, 'font-size': 12, 'font-weight': 600, fill: '#1b3b42'}, `${name} (${s.n})`));
+    svg.append(svgEl('line', {x1: xMin, y1: y, x2: xMax, y2: y, stroke: '#7b939b', 'stroke-width': 2}));
+    svg.append(svgEl('line', {x1: xMin, y1: y - 8, x2: xMin, y2: y + 8, stroke: '#7b939b', 'stroke-width': 2}));
+    svg.append(svgEl('line', {x1: xMax, y1: y - 8, x2: xMax, y2: y + 8, stroke: '#7b939b', 'stroke-width': 2}));
+    const box = svgEl('rect', {
+      x: xQ1, y: y - 11, width: Math.max(4, xQ3 - xQ1), height: 22, rx: 4,
+      fill: '#bfe3de', stroke: '#007b77', 'stroke-width': 1.6
+    });
+    bindTip(box, [
+      `${name} (n = ${num(s.n)})`,
+      `Min: ${fmtDec(s.minimum)} · Q1: ${fmtDec(s.q1)} · Median: ${fmtDec(s.median)}`,
+      `Q3: ${fmtDec(s.q3)} · P95: ${fmtDec(s.p95)} · Max: ${fmtDec(s.maximum)}`
+    ]);
+    svg.append(box);
+    svg.append(svgEl('line', {x1: xMed, y1: y - 11, x2: xMed, y2: y + 11, stroke: '#0c4e4b', 'stroke-width': 2.8}));
+    const p95Dot = svgEl('circle', {cx: xP95, cy: y, r: 3.5, fill: '#d9822b'});
+    bindTip(p95Dot, [`${name} · P95 = ${fmtDec(s.p95)} chương`]);
+    svg.append(p95Dot);
+  });
+  const axisY = 44 * groups.length + 22;
+  svg.append(svgEl('line', {x1: padL, y1: axisY, x2: W - padR, y2: axisY, stroke: '#cbd7d9'}));
+  [0, Math.round(gMax * 0.25), Math.round(gMax * 0.5), gMax].forEach(tick => {
+    const tx = scale(tick);
+    svg.append(svgEl('text', {x: tx, y: axisY + 15, 'text-anchor': 'middle', 'font-size': 10.5, fill: '#5d747c'}, num(tick)));
+  });
+  svg.append(svgEl('text', {x: 4, y: axisY + 15, 'font-size': 10.5, fill: '#5d747c'}, useLog ? 'Thang log(1+x) · chấm cam = P95' : 'Thang tuyến tính · chấm cam = P95'));
+  host.append(svg);
+}
+
+function renderLorenz(concentration) {
+  const host = el('chart-lorenz');
+  host.replaceChildren();
+  const views = concentration.views;
+  const chapters = concentration.chapters;
+  el('lorenz-sub').textContent = `Top 10% truyện chiếm ${fmtDec(views.top10_share)}% tổng lượt xem (Gini ${fmtDec(views.gini, 3)}) và ${fmtDec(chapters.top10_share)}% tổng số chương (Gini ${fmtDec(chapters.gini, 3)})`;
+
+  const W = 520, H = 228, padL = 44, padR = 18, padT = 18, padB = 34;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const px = p => padL + (plotW * p) / 100;
+  const py = p => padT + plotH - (plotH * p) / 100;
+  const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Đường cong Lorenz'});
+  svg.append(svgEl('rect', {x: padL, y: padT, width: plotW, height: plotH, fill: '#f8fbfb', stroke: '#dce5e6'}));
+  [25, 50, 75].forEach(g => {
+    svg.append(svgEl('line', {x1: padL, y1: py(g), x2: padL + plotW, y2: py(g), stroke: '#e8eff0'}));
+    svg.append(svgEl('line', {x1: px(g), y1: padT, x2: px(g), y2: padT + plotH, stroke: '#e8eff0'}));
+  });
+  svg.append(svgEl('line', {x1: px(0), y1: py(0), x2: px(100), y2: py(100), stroke: '#9db1b6', 'stroke-dasharray': '5 4'}));
+
+  const drawCurve = (series, color, name) => {
+    const pts = series.points.map(([x, y]) => `${px(x).toFixed(1)},${py(y).toFixed(1)}`).join(' ');
+    svg.append(svgEl('polyline', {fill: 'none', stroke: color, 'stroke-width': 2.5, points: pts}));
+    series.points.forEach(([x, y]) => {
+      const c = svgEl('circle', {cx: px(x).toFixed(1), cy: py(y).toFixed(1), r: 3.3, fill: color, stroke: '#fff', 'stroke-width': 1});
+      bindTip(c, [name, `${x}% truyện thấp nhất nắm ${fmtDec(y, 1)}% tổng`, `Top ${100 - x}% nắm ${fmtDec(100 - y, 1)}%`]);
+      svg.append(c);
+    });
+  };
+  drawCurve(chapters, '#007b77', 'Số chương');
+  drawCurve(views, '#c8553d', 'Lượt xem');
+
+  svg.append(svgEl('text', {x: padL, y: H - 10, 'font-size': 11, fill: '#5b727a'}, '0% truyện (thấp nhất)'));
+  svg.append(svgEl('text', {x: W - padR, y: H - 10, 'text-anchor': 'end', 'font-size': 11, fill: '#5b727a'}, '100% truyện'));
+  svg.append(svgEl('text', {x: padL - 6, y: padT + 8, 'text-anchor': 'end', 'font-size': 10.5, fill: '#5b727a'}, '100%'));
+  svg.append(svgEl('text', {x: padL - 6, y: padT + plotH, 'text-anchor': 'end', 'font-size': 10.5, fill: '#5b727a'}, '0%'));
+  svg.append(svgEl('text', {x: padL + 10, y: padT + 18, 'font-size': 11.5, 'font-weight': 600, fill: '#c8553d'}, `— Lượt xem (Gini ${fmtDec(views.gini, 3)})`));
+  svg.append(svgEl('text', {x: padL + 10, y: padT + 35, 'font-size': 11.5, 'font-weight': 600, fill: '#007b77'}, `— Số chương (Gini ${fmtDec(chapters.gini, 3)})`));
+  host.append(svg);
+}
+
+function renderScatter(scatter) {
+  const host = el('chart-scatter');
+  host.replaceChildren();
+  const rho = scatter.spearman_chapters_views;
+  const rhoW = scatter.spearman_wpc_views;
+  el('scatter-sub').textContent = `Spearman ρ(chương, lượt xem) = ${rho === null ? '—' : fmtDec(rho, 3)} · ρ(từ/chương, lượt xem) = ${rhoW === null ? '—' : fmtDec(rhoW, 3)}`;
+  const pts = scatter.points || [];
+  if (!pts.length) {
+    host.append(node('p', 'Chưa có điểm dữ liệu.', 'chart-sub'));
+    return;
+  }
+  const maxX = Math.max(10, ...pts.map(p => p.chapters));
+  const maxY = Math.max(10, ...pts.map(p => p.views));
+  const W = 520, H = 228, padL = 52, padR = 18, padT = 18, padB = 34;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const sx = x => padL + plotW * (Math.log1p(Math.max(0, x)) / Math.log1p(maxX));
+  const sy = y => padT + plotH - plotH * (Math.log1p(Math.max(0, y)) / Math.log1p(maxY));
+
+  const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Tương quan số chương và lượt xem'});
+  svg.append(svgEl('rect', {x: padL, y: padT, width: plotW, height: plotH, fill: '#f8fbfb', stroke: '#dce5e6'}));
+  pts.forEach(p => {
+    const dot = svgEl('circle', {
+      cx: sx(p.chapters).toFixed(1), cy: sy(p.views).toFixed(1),
+      r: p.flagged ? 5 : 4.2,
+      fill: p.flagged ? '#c8553d' : '#007b77',
+      'fill-opacity': 0.78, stroke: '#fff', 'stroke-width': 0.9
+    });
+    bindTip(dot, [
+      p.name,
+      `Trạng thái: ${p.status} (${p.flagged ? 'Cần rà soát' : 'Đạt DQ'})`,
+      `Chương: ${num(p.chapters)} · Lượt xem: ${num(p.views)}`,
+      `Từ/chương: ${num(p.words_per_chapter)} · Bookmark: ${num(p.bookmarks)}`
+    ]);
+    svg.append(dot);
+  });
+  svg.append(svgEl('text', {x: padL, y: H - 10, 'font-size': 11, fill: '#5b727a'}, '0 chương (log)'));
+  svg.append(svgEl('text', {x: W - padR, y: H - 10, 'text-anchor': 'end', 'font-size': 11, fill: '#5b727a'}, `${num(maxX)} chương`));
+  svg.append(svgEl('text', {x: padL - 6, y: padT + 8, 'text-anchor': 'end', 'font-size': 10.5, fill: '#5b727a'}, compact(maxY)));
+  svg.append(svgEl('text', {x: padL - 6, y: padT + plotH, 'text-anchor': 'end', 'font-size': 10.5, fill: '#5b727a'}, '0'));
+  svg.append(svgEl('text', {x: padL + 10, y: padT + 16, 'font-size': 11, fill: '#007b77'}, '● Đạt chuẩn DQ'));
+  svg.append(svgEl('text', {x: padL + 108, y: padT + 16, 'font-size': 11, fill: '#c8553d'}, '● Có lỗi DQ'));
+  host.append(svg);
+}
+
+function renderQuantileTable(summary) {
+  const tbody = el('quantile-rows');
+  tbody.replaceChildren();
+  const rows = [['Toàn phạm vi', summary.chapters], ...Object.entries(summary.by_status)];
+  const cols = ['n', 'minimum', 'p10', 'q1', 'median', 'mean', 'q3', 'p90', 'p95', 'p99', 'maximum', 'std', 'skewness'];
+  rows.forEach(([name, stats]) => {
+    const tr = node('tr');
+    const th = node('th', name);
+    th.scope = 'row';
+    tr.append(th);
+    cols.forEach(c => {
+      const td = node('td', c === 'n' ? num(stats[c]) : fmtDec(stats[c], 2), 'num');
+      tr.append(td);
+    });
+    tbody.append(tr);
+  });
+}
+
+function renderCohorts(cohorts) {
+  const host = el('chart-cohort');
+  host.replaceChildren();
+  if (!cohorts.length) {
+    host.append(node('p', 'Chưa có dữ liệu mốc thời gian tạo/xuất bản.', 'chart-sub'));
+    return;
+  }
+  const maxTotal = Math.max(1, ...cohorts.map(c => c.total));
+  const W = 520, H = 220, padL = 36, padR = 38, padT = 20, padB = 34;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const slotW = plotW / cohorts.length;
+  const barW = Math.min(34, slotW * 0.58);
+  const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Xu hướng nhập mới và lỗi DQ theo tháng'});
+  svg.append(svgEl('rect', {x: padL, y: padT, width: plotW, height: plotH, fill: '#f8fbfb', stroke: '#dce5e6'}));
+
+  const linePts = [];
+  cohorts.forEach((c, i) => {
+    const cx = padL + slotW * (i + 0.5);
+    const bh = (plotH - 10) * (c.total / maxTotal);
+    const by = padT + plotH - bh;
+    const bar = svgEl('rect', {x: (cx - barW / 2).toFixed(1), y: by.toFixed(1), width: barW.toFixed(1), height: bh.toFixed(1), rx: 4, fill: '#6d99a8'});
+    bindTip(bar, [`Tháng ${c.month}`, `Truyện nhập mới: ${num(c.total)}`, `Truyện có lỗi DQ: ${num(c.flagged)} (${fmtDec(c.dq_rate)}%)`, `Tổng chương: ${num(c.chapters)}`]);
+    svg.append(bar);
+    svg.append(svgEl('text', {x: cx, y: H - 12, 'text-anchor': 'middle', 'font-size': 10.5, fill: '#47616a'}, c.month.slice(2)));
+    const ly = padT + plotH - (plotH - 10) * (c.dq_rate / 100);
+    linePts.push([cx, ly, c]);
+  });
+  if (linePts.length > 1) {
+    svg.append(svgEl('polyline', {
+      fill: 'none', stroke: '#c8553d', 'stroke-width': 2.3,
+      points: linePts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
+    }));
+  }
+  linePts.forEach(([cx, ly, c]) => {
+    const dot = svgEl('circle', {cx: cx.toFixed(1), cy: ly.toFixed(1), r: 3.6, fill: '#c8553d', stroke: '#fff', 'stroke-width': 1.2});
+    bindTip(dot, [`Tháng ${c.month}`, `Tỷ lệ lỗi DQ: ${fmtDec(c.dq_rate)}% (${num(c.flagged)}/${num(c.total)})`]);
+    svg.append(dot);
+  });
+  svg.append(svgEl('text', {x: W - 4, y: padT + 8, 'text-anchor': 'end', 'font-size': 10, fill: '#c8553d'}, '100%'));
+  svg.append(svgEl('text', {x: W - 4, y: padT + plotH, 'text-anchor': 'end', 'font-size': 10, fill: '#c8553d'}, '0%'));
+  host.append(svg);
+}
+
+function renderFreshness(freshness) {
+  const host = el('chart-freshness');
+  host.replaceChildren();
+  const sla = freshness.sla_compliance_pct;
+  el('freshness-sub').textContent = freshness.ongoing_total
+    ? `SLA truyện "Đang ra" (≤ 30 ngày): ${fmtDec(sla)}% (${num(freshness.ongoing_fresh_30d)}/${num(freshness.ongoing_total)}) · Đứng >30 ngày: ${num(freshness.ongoing_stale_30d)}`
+    : `Trung vị tuổi cập nhật: ${freshness.median_age_days === null ? '—' : fmtDec(freshness.median_age_days) + ' ngày'}`;
+
+  const entries = Object.entries(freshness.buckets);
+  const maxVal = Math.max(1, ...entries.map(([, v]) => v));
+  const colors = {'≤ 7 ngày': '#007b77', '8–30 ngày': '#3f968b', '31–90 ngày': '#d9822b', '> 90 ngày': '#c8553d', 'Không rõ': '#93a6ac'};
+  const svg = svgEl('svg', {viewBox: '0 0 500 185', role: 'img', 'aria-label': 'Phân bố độ tươi dữ liệu'});
+  entries.forEach(([label, count], i) => {
+    const y = 14 + i * 32;
+    const w = (280 * count) / maxVal;
+    svg.append(svgEl('text', {x: 4, y: y + 14, 'font-size': 12.5, fill: '#28454d'}, label));
+    svg.append(svgEl('rect', {x: 112, y: y + 1, width: 280, height: 17, rx: 4, fill: '#edf2f3'}));
+    const rect = svgEl('rect', {x: 112, y: y + 1, width: Math.max(count ? 3 : 0, w).toFixed(1), height: 17, rx: 4, fill: colors[label] || '#527895'});
+    bindTip(rect, [`Độ tuổi cập nhật: ${label}`, `Số truyện: ${num(count)}`]);
+    svg.append(rect);
+    svg.append(svgEl('text', {x: 404, y: y + 14, 'font-size': 12.5, 'font-weight': 600, fill: '#18383a'}, num(count)));
+  });
+  host.append(svg);
+}
+
+function renderPipeline(pipeline, storage) {
+  const nodes = el('pipe-nodes');
+  const bar = el('pipe-bar');
+  const legend = el('pipe-legend');
+  nodes.replaceChildren();
+  bar.replaceChildren();
+  legend.replaceChildren();
+
+  const addNode = (title, value, sub) => {
+    const box = node('div', null, 'pipe-node');
+    box.append(node('small', title), node('b', value), node('small', sub));
+    nodes.append(box);
+  };
+
+  if (pipeline && pipeline.available) {
+    el('pipe-status-badge').textContent = `pgvector · ${fmtDec(pipeline.fresh_pct)}% Fresh Hash`;
+    el('pipe-desc').textContent = 'Đối soát trực tiếp mytruyen_search.source_books ↔ book_embedding (MD5 document hash) và hàng đợi embedding_outbox';
+    addNode('Source Books (Published)', num(pipeline.source_books), `Đã index: ${fmtDec(pipeline.coverage_pct)}%`);
+    addNode('Vector Fresh / Stale', `${num(pipeline.indexed_fresh)} / ${num(pipeline.indexed_stale)}`, `Thiếu vector: ${num(pipeline.missing_embedding)} · Mồ côi: ${num(pipeline.orphan_embeddings)}`);
+    addNode('Outbox Backlog (CDC)', pipeline.outbox_pending === null ? '—' : num(pipeline.outbox_pending), 'Sự kiện chờ đẩy sang RabbitMQ');
+    addNode('Chapter Content Integrity', `${fmtDec(storage.content_completeness_pct)}%`, `Thiếu nội dung: ${num(storage.orphan_content_chapters)}/${num(storage.total_chapters)} ch · Khớp số từ: ${fmtDec(storage.word_reconciled_pct)}%`);
+
+    const total = Math.max(1, pipeline.source_books);
+    const segs = [
+      ['Fresh Hash', pipeline.indexed_fresh, '#007b77'],
+      ['Stale Hash', pipeline.indexed_stale, '#d9822b'],
+      ['Missing Embedding', pipeline.missing_embedding, '#c8553d'],
+    ];
+    segs.forEach(([label, count, color]) => {
+      const sp = node('span');
+      sp.style.width = (100 * count / total).toFixed(2) + '%';
+      sp.style.background = color;
+      bindTip(sp, [label, `${num(count)} / ${num(pipeline.source_books)} truyện (${fmtDec(100 * count / total)}%)`]);
+      bar.append(sp);
+      const item = node('span');
+      const sw = node('i');
+      sw.style.background = color;
+      item.append(sw, `${label}: ${num(count)}`);
+      legend.append(item);
+    });
+  } else {
+    el('pipe-status-badge').textContent = 'Chế độ cục bộ / chưa bật pgvector';
+    el('pipe-desc').textContent = (pipeline && pipeline.reason) || 'Không khả dụng trên DB hiện tại.';
+    addNode('Chapter Content Integrity', `${fmtDec(storage.content_completeness_pct)}%`, `Thiếu nội dung: ${num(storage.orphan_content_chapters)}/${num(storage.total_chapters)} chương`);
+    addNode('Word Count Reconciliation', `${fmtDec(storage.word_reconciled_pct)}%`, 'Tỷ lệ truyện khớp tổng số từ');
+    addNode('pgvector Sync', 'N/A', 'Bật trên PostgreSQL có schema mytruyen_search');
+    addNode('Outbox Queue', 'N/A', 'Theo dõi tồn đọng CDC khi chạy production');
+  }
+}
+
+function renderGenreChart(genres) {
+  const host = el('chart-genre');
+  host.replaceChildren();
+  if (!genres.length) {
+    host.append(node('p', 'Chưa có dữ liệu thể loại.', 'chart-sub'));
+    return;
+  }
+  const maxBooks = Math.max(1, ...genres.map(g => g.books));
+  const H = 26 + genres.length * 34;
+  const W = 980;
+  const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Thống kê chất lượng theo thể loại'});
+  svg.append(svgEl('text', {x: 4, y: 15, 'font-size': 11.5, fill: '#5b727a'}, 'Thể loại'));
+  svg.append(svgEl('text', {x: 170, y: 15, 'font-size': 11.5, fill: '#5b727a'}, 'Số lượng truyện (xanh: đạt · cam đỏ: cần rà soát)'));
+  svg.append(svgEl('text', {x: 690, y: 15, 'font-size': 11.5, fill: '#5b727a'}, 'Tỷ lệ lỗi DQ'));
+  svg.append(svgEl('text', {x: 800, y: 15, 'font-size': 11.5, fill: '#5b727a'}, 'Trung vị ch.'));
+  svg.append(svgEl('text', {x: 900, y: 15, 'font-size': 11.5, fill: '#5b727a'}, 'Lượt xem'));
+
+  genres.forEach((g, i) => {
+    const y = 26 + i * 34;
+    const totalW = (470 * g.books) / maxBooks;
+    const cleanW = (470 * (g.books - g.flagged)) / maxBooks;
+    const flagW = totalW - cleanW;
+    const isActive = el('genre').value === g.genre;
+
+    const rowBg = svgEl('rect', {
+      x: 0, y: y - 4, width: W, height: 28, rx: 6,
+      fill: isActive ? '#e1f2ef' : 'transparent'
+    });
+    if (g.genre !== 'Chưa gắn thể loại') {
+      rowBg.style.cursor = 'pointer';
+      rowBg.onclick = () => {
+        el('genre').value = el('genre').value === g.genre ? '' : g.genre;
+        page = 1;
+        reload();
+      };
+    }
+    svg.append(rowBg);
+    svg.append(svgEl('text', {x: 6, y: y + 14, 'font-size': 13, 'font-weight': isActive ? 700 : 600, fill: '#17373e', 'pointer-events': 'none'}, g.genre));
+    svg.append(svgEl('rect', {x: 170, y: y + 2, width: 470, height: 15, rx: 4, fill: '#edf2f3', 'pointer-events': 'none'}));
+    const cleanRect = svgEl('rect', {x: 170, y: y + 2, width: cleanW.toFixed(1), height: 15, rx: 4, fill: '#1d8a82'});
+    const flagRect = svgEl('rect', {x: (170 + cleanW).toFixed(1), y: y + 2, width: flagW.toFixed(1), height: 15, rx: 2, fill: '#c8553d'});
+    const tipLines = [
+      `Thể loại: ${g.genre}`,
+      `Tổng truyện: ${num(g.books)} (Sạch: ${num(g.books - g.flagged)} · Lỗi: ${num(g.flagged)})`,
+      `Tỷ lệ lỗi DQ: ${fmtDec(g.dq_rate)}% · Trung vị chương: ${fmtDec(g.median_chapters)}`,
+      `Tổng lượt xem: ${num(g.total_views)}${g.avg_rating ? ' · Rating TB: ' + fmtDec(g.avg_rating, 2) : ''}`
+    ];
+    bindTip(cleanRect, tipLines);
+    bindTip(flagRect, tipLines);
+    svg.append(cleanRect, flagRect);
+    svg.append(svgEl('text', {x: 650, y: y + 14, 'font-size': 12.5, 'font-weight': 600, fill: '#172b35'}, num(g.books)));
+    svg.append(svgEl('text', {x: 690, y: y + 14, 'font-size': 12.5, 'font-weight': 600, fill: g.dq_rate >= 30 ? '#c8553d' : '#1b5a55'}, `${fmtDec(g.dq_rate)}%`));
+    svg.append(svgEl('text', {x: 800, y: y + 14, 'font-size': 12.5, fill: '#355059'}, fmtDec(g.median_chapters)));
+    svg.append(svgEl('text', {x: 900, y: y + 14, 'font-size': 12.5, fill: '#355059'}, compact(g.total_views)));
+  });
+  host.append(svg);
+}
+
+function draw(data) {
+  const s = data.summary;
+  const dq = s.dq;
+  const drift = s.drift;
+  const pipe = data.pipeline || {available: false};
+  const tel = data.telemetry || {};
+
+  // Telemetry pills
+  el('pill-query').textContent = `SQL: ${tel.query_ms !== null && tel.query_ms !== undefined ? fmtDec(tel.query_ms, 1) + ' ms' : 'cached'}`;
+  el('pill-build').textContent = `Build: ${tel.build_ms !== null && tel.build_ms !== undefined ? fmtDec(tel.build_ms, 1) + ' ms' : '—'}`;
+  el('pill-ttl').textContent = `TTL: ${tel.ttl_seconds ? Math.round(tel.ttl_seconds / 60) + 'm' : '15m'}`;
+
+  // Empty live catalog helper
+  el('empty-banner').classList.toggle('show', currentSource === 'published' && s.total === 0 && !el('status').value && !el('genre').value);
+
+  // KPIs
+  el('kpi-score').textContent = `${fmtDec(dq.score)} (${dq.grade})`;
+  const dimsHost = el('dq-dims');
+  dimsHost.replaceChildren();
+  Object.values(dq.dimensions).forEach(d => {
+    const row = node('div');
+    row.append(node('span', d.label), node('strong', `${fmtDec(d.score)}%`));
+    dimsHost.append(row);
+  });
+
+  el('kpi-total').textContent = num(s.total);
+  el('kpi-chapters-views').textContent = `${compact(s.totals.chapters)} chương · ${compact(s.totals.views)} lượt xem`;
+  el('kpi-flagged').textContent = num(s.flagged);
+  const rate = s.total ? (100 * s.flagged) / s.total : 0;
+  el('kpi-rate').textContent = s.total ? `${fmtDec(rate)}% tổng số truyện` : 'Không có dữ liệu';
+  el('kpi-median').textContent = `${fmtDec(s.chapters.median)} / ${fmtDec(s.chapters.p95)}`;
+  el('kpi-quantiles').textContent = `P90: ${fmtDec(s.chapters.p90)} · P99: ${fmtDec(s.chapters.p99)} · Skew: ${fmtDec(s.chapters.skewness, 2)}`;
+  el('kpi-drift').textContent = fmtDec(drift.mae, 2);
+  el('kpi-drift-sub').textContent = `Lệch tối đa: ${num(drift.max_abs_drift)} ch · ${num(drift.over_recorded + drift.under_recorded)} truyện lệch`;
+
+  if (pipe.available) {
+    el('kpi-vector').textContent = `${fmtDec(pipe.coverage_pct)}%`;
+    el('kpi-vector-sub').textContent = `Fresh: ${num(pipe.indexed_fresh)} · Stale: ${num(pipe.indexed_stale)} · Outbox: ${pipe.outbox_pending === null ? '—' : num(pipe.outbox_pending)}`;
+  } else {
+    el('kpi-vector').textContent = 'N/A';
+    el('kpi-vector-sub').textContent = 'Chỉ bật trên PostgreSQL pgvector';
+  }
+
+  // Scope indicator
+  const scopeParts = [];
+  if (el('status').value) scopeParts.push(`Trạng thái: ${el('status').value}`);
+  if (el('genre').value) scopeParts.push(`Thể loại: ${el('genre').value}`);
+  if (el('issue').value) scopeParts.push(`Quy tắc: ${RULE_META[el('issue').value].label}`);
+  if (el('search').value.trim()) scopeParts.push(`Tìm: "${el('search').value.trim()}"`);
+  el('scope-note').textContent = scopeParts.length ? `Đang lọc · ${scopeParts.join(' · ')}` : 'Phạm vi: Toàn bộ catalog';
+
+  // Charts
+  renderRuleBars(s);
+  renderDriftChart(drift);
+  renderCooccurrence(s.cooccurrence);
+  renderHistogram(s.histogram, s.total);
+  renderBoxplot(s.by_status);
+  renderLorenz(s.concentration);
+  renderScatter(s.scatter);
+  renderQuantileTable(s);
+  renderCohorts(s.cohorts);
+  renderFreshness(s.freshness);
+  renderPipeline(pipe, s.storage_integrity);
+  renderGenreChart(s.by_genre);
+
+  // Triage table
+  const total = data.total_matches;
+  const pageSize = data.page_size || 15;
+  page = data.page;
+  const tbody = el('rows');
+  tbody.replaceChildren();
+  if (!data.books.length) {
+    const tr = node('tr');
+    const td = node('td', 'Không có truyện nào khớp bộ lọc hiện tại.');
+    td.colSpan = 8;
+    tr.append(td);
+    tbody.append(tr);
+  } else {
+    for (const b of data.books) {
+      const tr = node('tr');
+      tr.append(node('td', b.name));
+      tr.append(node('td', b.status));
+      const gCell = node('td');
+      const genres = b.genres && b.genres.length ? b.genres : ['—'];
+      genres.forEach(g => gCell.append(node('span', g, 'badge')));
+      tr.append(gCell);
+      tr.append(node('td', num(b.recorded), 'num'));
+      tr.append(node('td', num(b.actual), 'num'));
+      const delta = b.chapter_drift !== undefined ? b.chapter_drift : (b.recorded - b.actual);
+      const dCls = delta < 0 ? 'num delta-neg' : delta > 0 ? 'num delta-pos' : 'num delta-zero';
+      tr.append(node('td', delta > 0 ? `+${num(delta)}` : num(delta), dCls));
+      tr.append(node('td', compact(b.view_count || 0), 'num'));
+      const iCell = node('td');
+      b.issues.forEach(code => {
+        const meta = RULE_META[code];
+        const cls = (code === 'index_gap' || code === 'zero_chapters') ? 'badge warn' : (code === 'count' || code === 'word_drift') ? 'badge amber' : 'badge';
+        iCell.append(node('span', meta ? meta.label : code, cls));
+      });
+      tr.append(iCell);
+      tbody.append(tr);
+    }
+  }
+  const startIdx = (page - 1) * pageSize + 1;
+  const endIdx = Math.min(page * pageSize, total);
+  el('range').textContent = total ? `Hiển thị ${num(startIdx)}–${num(endIdx)} / ${num(total)} truyện cần rà soát` : '0 truyện cần rà soát';
+  el('page-info').textContent = total ? `Trang ${page} / ${Math.max(1, Math.ceil(total / pageSize))}` : '';
+  el('prev').disabled = page <= 1;
+  el('next').disabled = page * pageSize >= total;
+}
+
+async function load() {
+  syncSourceButtons();
+  const req = ++version;
+  const query = new URLSearchParams({
+    source: currentSource,
+    status: el('status').value,
+    genre: el('genre').value,
+    issue: el('issue').value,
+    search: el('search').value.trim(),
+    page: String(page),
+  });
+  const res = await fetch('view?' + query.toString(), {credentials: 'omit'});
+  if (req !== version) return;
+  if (!res.ok) throw Error('Không tải được dữ liệu (' + res.status + ').');
+  const data = await res.json();
+  if (req !== version) return;
+
+  const statusSel = el('status'), oldStatus = statusSel.value;
+  statusSel.replaceChildren(new Option('Tất cả', ''));
+  for (const s of data.statuses) statusSel.add(new Option(s, s));
+  if ([...statusSel.options].some(o => o.value === oldStatus)) statusSel.value = oldStatus;
+
+  const genreSel = el('genre'), oldGenre = genreSel.value;
+  genreSel.replaceChildren(new Option('Tất cả', ''));
+  for (const g of data.genres) genreSel.add(new Option(g, g));
+  if ([...genreSel.options].some(o => o.value === oldGenre)) genreSel.value = oldGenre;
+
+  const srcText = currentSource === 'demo'
+    ? 'Bộ dữ liệu Demo (40 truyện · 6 thể loại · 8 tháng cohort)'
+    : 'Catalog MyTruyen · truyện đã xuất bản · tự động làm mới mỗi 15 phút';
+  el('source').textContent = `${srcText} · Snapshot lúc ${new Date(data.generated_at).toLocaleString('vi-VN')}`;
+  el('notice').textContent = '';
+  draw(data);
+}
+
+function reload() {
+  load().catch(err => { el('notice').textContent = err.message; });
+}
+
+el('src-published').onclick = () => { if (currentSource !== 'published') { currentSource = 'published'; page = 1; el('status').value = ''; el('genre').value = ''; reload(); } };
+el('src-demo').onclick = el('switch-demo').onclick = () => { currentSource = 'demo'; page = 1; el('status').value = ''; el('genre').value = ''; reload(); };
+el('status').onchange = el('genre').onchange = el('issue').onchange = () => { page = 1; reload(); };
+let searchTimer = null;
+el('search').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { page = 1; reload(); }, 220); };
+el('reset-filters').onclick = () => { el('status').value = ''; el('genre').value = ''; el('issue').value = ''; el('search').value = ''; page = 1; reload(); };
+el('refresh').onclick = reload;
+el('prev').onclick = () => { page--; reload(); };
+el('next').onclick = () => { page++; reload(); };
+setInterval(() => { if (!document.hidden && currentSource === 'published') reload(); }, 900000);
+reload();
+</script>
+</body>
+</html>

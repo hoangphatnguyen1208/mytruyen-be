@@ -2,10 +2,10 @@ name: Backend CI/CD
 on:
   push:
     branches: [master]
-    paths: ["app/**","alembic/**","alembic.ini","pyproject.toml","uv.lock","Dockerfile",".dockerignore","tests/**","!tests/embedding_queue_integration.py","deploy/f2-search/schema.sql",".github/workflows/backend.yaml",".github/workflows/service.yaml","docker-compose.yaml","deploy/f2-search/release.sh","deploy/f2-search/probe.py"]
+    paths: ["app/**","alembic/**","alembic.ini","pyproject.toml","uv.lock","Dockerfile",".dockerignore","tests/**","!tests/embedding_queue_integration.py","f2llm/deploy/schema.sql","f2llm/deploy/Dockerfile.postgres",".github/workflows/backend.yaml",".github/workflows/service.yaml","docker-compose.yaml","f2llm/deploy/release.sh","f2llm/deploy/probe.py"]
   pull_request:
     branches: [master]
-    paths: ["app/**","alembic/**","alembic.ini","pyproject.toml","uv.lock","Dockerfile",".dockerignore","tests/**","!tests/embedding_queue_integration.py","deploy/f2-search/schema.sql",".github/workflows/backend.yaml",".github/workflows/service.yaml","docker-compose.yaml","deploy/f2-search/release.sh","deploy/f2-search/probe.py"]
+    paths: ["app/**","alembic/**","alembic.ini","pyproject.toml","uv.lock","Dockerfile",".dockerignore","tests/**","!tests/embedding_queue_integration.py","f2llm/deploy/schema.sql","f2llm/deploy/Dockerfile.postgres",".github/workflows/backend.yaml",".github/workflows/service.yaml","docker-compose.yaml","f2llm/deploy/release.sh","f2llm/deploy/probe.py"]
   workflow_dispatch:
 jobs:
   release:

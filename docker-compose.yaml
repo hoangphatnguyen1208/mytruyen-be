@@ -23,7 +23,7 @@ services:
         container_name: mytruyen-db
         image: mytruyen-pgvector:15-f2
         build:
-            context: deploy/f2-search
+            context: f2llm/deploy
             dockerfile: Dockerfile.postgres
         env_file:
             - .env

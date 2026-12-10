@@ -20,7 +20,7 @@ Dockerfile tải model và kiểm tra checksum khi build. Cả hai ứng dụng 
 | --- | --- |
 | `f2llm/src/` | HTTP API, model encoder, consumer RabbitMQ của dịch vụ. Dockerfile nằm ở `f2llm/`. |
 | `f2llm/tools/catalog/` | Công cụ tính vector, xuất và nạp danh mục theo lô. Từ `f2llm/`, chạy `uv run python -m tools.catalog.build_seed --help` để xem tham số. |
-| `deploy/f2-search/` | Script phát hành và kiểm tra API, cấu hình triển khai và SQL mà migration sử dụng. |
+| `f2llm/deploy/` | Script phát hành và kiểm tra API, cấu hình triển khai và SQL mà migration sử dụng. |
 
 ### Khi ứng dụng đang chạy
 
