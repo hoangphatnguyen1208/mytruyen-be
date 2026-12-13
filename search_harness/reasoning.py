@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Literal, TypeVar
 
 import httpx
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings
 
 from .contract import Claim, Source, Text
@@ -73,6 +73,11 @@ Mỗi index bắt đầu từ 0 theo thứ tự findings, đúng một lần. Ch
 unsupported nếu thiếu bằng chứng. Với supported, chỉ dùng ID thuộc nhận định và sao chép
 một cụm liên tục từ excerpt của mỗi nguồn hỗ trợ (8 đến 120 ký tự). Không lấy từ tiêu đề."""
 
+REPAIR = """
+Lần trả lời trước không đọc được vì sai định dạng hoặc bị cắt giữa chừng. Trả lại đầy đủ, ngắn gọn,
+chỉ gồm một đối tượng JSON đúng cấu trúc trên, không kèm lời dẫn. Lỗi: """
+COMPLETION_LIMIT = 1200
+
 
 class BudgetExhausted(Exception):
     pass
@@ -88,10 +93,22 @@ class Model:
         self.remaining = config.harness_budget_usd
 
     async def ask(self, prompt: str, context: dict, schema: type[ResponseType]) -> ResponseType:
-        config = self.config
+        """Return a validated reply, asking once more if the first one is malformed or cut off."""
         content = json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+        try:
+            return parse_reply(await self._complete(prompt, content, COMPLETION_LIMIT), schema)
+        except ValidationError as error:
+            details = "; ".join(
+                f"{'.'.join(map(str, item['loc']))} {item['msg']}".strip()
+                for item in error.errors(include_input=False, include_url=False)[:3]
+            )
+        # Reasoning tokens count toward the limit, so leave the second attempt more room.
+        reply = await self._complete(prompt + REPAIR + details[:300], content, 2 * COMPLETION_LIMIT)
+        return parse_reply(reply, schema)
+
+    async def _complete(self, prompt: str, content: str, completion_limit: int) -> str:
+        config = self.config
         input_bound = len((prompt + content).encode()) + 512
-        completion_limit = 1200
         reserve = (input_bound * config.harness_input_per_million +
                    completion_limit * config.harness_output_per_million) / 1_000_000
         if reserve > self.remaining:
@@ -103,6 +120,8 @@ class Model:
             json={
                 "model": config.openrouter_model,
                 "max_tokens": completion_limit,
+                # Endpoints without JSON mode ignore this, so replies are still parsed defensively.
+                "response_format": {"type": "json_object"},
                 "provider": {"max_price": {
                     "prompt": float(config.harness_input_per_million),
                     "completion": float(config.harness_output_per_million),
@@ -118,10 +137,13 @@ class Model:
         cost = (payload.get("usage") or {}).get("cost")
         if isinstance(cost, (int, float)) and cost >= 0:
             self.remaining += reserve - Decimal(str(cost))
-        raw = payload["choices"][0]["message"]["content"].strip()
-        if raw.startswith("```") and raw.endswith("```"):
-            raw = raw.partition("\n")[2][:-3]
-        return schema.model_validate_json(raw)
+        # Content is null when a model spends its whole allowance on reasoning.
+        return payload["choices"][0]["message"]["content"] or ""
+
+
+def parse_reply(raw: str, schema: type[ResponseType]) -> ResponseType:
+    """Read the JSON object in a reply, ignoring code fences or prose around it."""
+    return schema.model_validate_json(raw[max(raw.find("{"), 0):raw.rfind("}") + 1])
 
 
 def checked_claims(findings: list[Finding], evidence: list[dict], review: Review) -> list[Claim]:

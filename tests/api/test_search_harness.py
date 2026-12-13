@@ -177,6 +177,63 @@ async def test_no_new_evidence_limits_duplicate_work():
     assert result.status == "insufficient" and calls.count("web") == 2
 
 
+async def ask_with_replies(*replies, **settings):
+    from search_harness.reasoning import PLAN, Decision, Model
+
+    requests = []
+
+    def provider(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": replies[len(requests) - 1]}}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+        try:
+            return await Model(config(**settings), client).ask(PLAN, {"query": "A"}, Decision), requests
+        except Exception as error:
+            return error, requests
+
+
+@pytest.mark.parametrize("reply", [
+    '{"next_query":"truyện A"}',
+    '```json\n{"next_query":"truyện A"}\n```',
+    'Đây là kết quả:\n{"next_query":"truyện A"}\nHy vọng hữu ích.',
+])
+async def test_json_reply_is_read_without_retry(reply):
+    step, requests = await ask_with_replies(reply)
+    assert step.next_query == "truyện A" and len(requests) == 1
+    assert requests[0]["response_format"] == {"type": "json_object"}
+
+
+@pytest.mark.parametrize("bad", [
+    None, "", "Không rõ", '{"next_query":"truyện', '{"findings":[{"text":"A","ids":[1]}',
+    '{"findings":[{"text":"A","ids":[]}]}',
+])
+async def test_malformed_reply_is_retried_once_with_more_room(bad):
+    step, requests = await ask_with_replies(bad, '{"next_query":"truyện A"}')
+    assert step.next_query == "truyện A" and len(requests) == 2
+    assert requests[1]["max_tokens"] > requests[0]["max_tokens"]
+    assert requests[1]["messages"][0]["content"] != requests[0]["messages"][0]["content"]
+    assert requests[1]["messages"][1] == requests[0]["messages"][1]
+
+
+async def test_malformed_reply_stops_after_one_retry_and_respects_budget():
+    from search_harness.reasoning import BudgetExhausted
+
+    error, requests = await ask_with_replies("hỏng", "vẫn hỏng")
+    assert isinstance(error, ValueError) and len(requests) == 2
+    # The budget covers the first attempt but not the larger second one.
+    error, requests = await ask_with_replies(
+        "hỏng", harness_input_per_million=0, harness_output_per_million=1, harness_budget_usd="0.003")
+    assert isinstance(error, BudgetExhausted) and len(requests) == 1
+
+
+async def test_malformed_review_is_retried_before_publishing_claims():
+    steps = iter([{"next_query": "truyện A"}, {"findings": [{"text": "A", "ids": [1]}]}])
+    result, calls = await exercise(steps, reviews=iter([{"checks": "ok"}, review("supported", "story synopsis")]))
+    assert result.status == "answered" and [claim.text for claim in result.claims] == ["A"]
+    assert calls.count("openrouter.ai") == 4
+
+
 def test_history_keeps_latest_correction():
     from search_harness.service import recent_history
 
