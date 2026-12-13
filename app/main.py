@@ -49,7 +49,7 @@ app = FastAPI(
 )
 
 class CatalogCompression(GZipMiddleware):
-    paths = {settings.API_V1_STR + path for path in ("/books", "/search/embedding", "/search/meili", "/dashboard/public", "/dashboard/view")}
+    paths = {settings.API_V1_STR + path for path in ("/books", "/search/title", "/search/embedding", "/search/meili", "/dashboard/public", "/dashboard/view")}
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "GET" and scope["path"] in self.paths:

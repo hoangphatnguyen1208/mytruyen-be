@@ -51,12 +51,12 @@ def test_typed_accents_are_respected(index):
 def test_old_slug_and_special_characters(index):
     assert index.by_title("slug cu") == [8] and index.by_title("tên mới 100") == [8]
     for query in ("%", "_", "???", "", "thiếu niên mất tu vi gặp sư phụ"):
-        assert index.leading(query) == []
+        assert index.by_title(query) == []
 
 
 @pytest.mark.parametrize("query", ["toan chuc pahp su", "toàn chức pháo sư", "toan chc phap su", "toan chuc phapp su"])
 def test_misspelled_title_is_found(index, query):
-    assert index.by_title(query) == [] and index.leading(query)[0] == 2
+    assert index.containing(query) == [] and index.by_title(query)[0] == 2
 
 
 def test_typos_counts_edits_against_whole_words():
@@ -66,16 +66,12 @@ def test_typos_counts_edits_against_whole_words():
     assert typos("abcdef", "cde", 0) is None
 
 
-def test_pages_have_no_gaps_or_repeats(index):
-    query_vector = vector(1, 4)
-    by_meaning = index.page([], query_vector, 0, 100)["ids"]
-    assert sorted(by_meaning) == sorted(BOOKS)
-    leading = index.leading("toan chuc phap su")
-    expected = leading + [i for i in by_meaning if i not in leading]
-    for limit in (1, 2, 3, 4, 20):
-        pages = [index.page(leading, query_vector, start, limit) for start in range(0, 12, limit)]
-        assert [i for page in pages for i in page["ids"]] == expected
-        assert {page["total"] for page in pages} == {len(BOOKS)}
+def test_pages_by_meaning_have_no_gaps_or_repeats(index):
+    everything = index.by_meaning(vector(1, 4), 0, 100)
+    assert sorted(everything[0]) == sorted(BOOKS) and everything[1] == len(BOOKS)
+    for limit in (1, 2, 4, 20):
+        pages = [index.by_meaning(vector(1, 4), start, limit) for start in range(0, 12, limit)]
+        assert [i for ids, _ in pages for i in ids] == everything[0]
 
 
 def test_meaning_matches_exact_cosine_order_with_ties_by_id():
@@ -87,21 +83,19 @@ def test_meaning_matches_exact_cosine_order_with_ties_by_id():
     for i in rng.permutation(1500):
         index.put(int(i), f"t{i}", f"t{i}", vectors[i])
     scores = vectors @ vectors[900]
-    assert index.page([], vectors[900], 0, 50)["ids"] == sorted(range(1500), key=lambda i: (-scores[i], i))[:50]
+    assert index.by_meaning(vectors[900], 0, 50)[0] == sorted(range(1500), key=lambda i: (-scores[i], i))[:50]
 
 
 def test_updates_and_removals(index):
     index.put(2, "Đổi Tên", "doi-ten", None)
     assert index.by_title("doi ten") == [2] and 2 not in index.by_title("toan chuc phap su")
     # A book waiting for its embedding is found by title only.
-    assert index.page([], vector(1), 0, 100)["total"] == len(BOOKS) - 1
+    ids, total = index.by_meaning(vector(1), 0, 100)
+    assert 2 not in ids and len(ids) == total == len(BOOKS) - 1
     for book_id in (1, 10, 5, 999):
         index.remove(book_id)
     assert index.by_title("toan chuc phap su") == [3] and index.by_title("nhat tien") == [6, 7]
-    assert sorted(index.page([2], vector(1), 0, 100)["ids"]) == [2, 3, 6, 7, 8, 9]
-    stale = index.by_title("nhat tien")
-    index.remove(6)
-    assert index.page(stale, vector(1), 0, 1)["ids"] == [7]
+    assert sorted(index.by_meaning(vector(1), 0, 100)[0]) == [3, 6, 7, 8, 9]
     for book_id in list(index.rows):
         index.remove(book_id)
-    assert index.leading("nhat tien") == [] and index.page([], vector(1), 0, 5) == {"ids": [], "total": 0}
+    assert index.by_title("nhat tien") == [] and index.by_meaning(vector(1), 0, 5) == ([], 0)

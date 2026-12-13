@@ -1,12 +1,11 @@
 # Tìm kiếm truyện bằng F2LLM
 
-Frontend gọi `GET /api/v1/search/embedding?query=...&page=1&limit=10`. Backend chuyển câu tìm kiếm đến dịch vụ nội bộ `f2-ranker:8090/rank`. Dịch vụ trả về các ID theo thứ tự và tổng số truyện. Backend lấy thông tin từng truyện và trả kết quả cho frontend.
+Dịch vụ nội bộ `f2-ranker:8090/rank` có hai chế độ. Dịch vụ trả về các ID theo thứ tự và tổng số truyện, backend lấy thông tin từng truyện và trả kết quả cho frontend.
 
-Kết quả được ghép theo thứ tự:
-
-1. **Tên khớp**: truyện có tên chứa cụm từ đã gõ, không phân biệt hoa thường, dấu câu và dấu tiếng Việt. Truyện trùng đúng tên đứng đầu.
-2. **Tên gõ sai**: chỉ dùng khi bước 1 không có kết quả. Cho phép sai khoảng một chữ cái trên mỗi 7 chữ cái.
-3. **Ý nghĩa**: F2LLM tạo vector cho câu hỏi và so với vector của từng truyện. Bước này bỏ qua khi trang kết quả đã đủ truyện từ bước trước.
+| API của backend | `mode` | Cách tìm |
+| --- | --- | --- |
+| `GET /api/v1/search/title` | `title` | So chữ trong tên truyện, không phân biệt hoa thường, dấu câu và dấu tiếng Việt. Truyện trùng đúng tên đứng đầu. Khi không có tên nào khớp, tìm tên gõ sai khoảng một trên mỗi 5 chữ cái. Không chạy model. |
+| `GET /api/v1/search/embedding` | `meaning` (mặc định) | F2LLM tạo vector cho câu hỏi và so với vector của tên, tác giả, phần giới thiệu từng truyện theo khoảng cách cosine. |
 
 `index.py` giữ tên và vector của các truyện đã xuất bản trong RAM (khoảng 60 MB cho 33 nghìn truyện, chưa tính chuỗi tên), nên một lượt tìm không truy vấn PostgreSQL. Chỉ mục được nạp khi khởi động và cập nhật theo từng sự kiện truyện. Vì vậy chỉ chạy một bản `f2-ranker`, và cần khởi động lại sau khi nạp vector hàng loạt bằng `import.sh`.
 
@@ -18,7 +17,7 @@ Dockerfile tải model và kiểm tra checksum khi build. Cả hai ứng dụng 
 
 ### Giao tiếp nội bộ
 
-- Backend gọi HTTP `GET /rank` với `query`, `page` và `limit`. Kết quả gồm `ids` theo thứ tự liên quan và `total`. Tìm kiếm cần kết quả ngay trong cùng request, nên HTTP phù hợp ở đây.
+- Backend gọi HTTP `GET /rank` với `query`, `page`, `limit` và `mode`. Kết quả gồm `ids` theo thứ tự liên quan và `total`. Tìm kiếm cần kết quả ngay trong cùng request, nên HTTP phù hợp ở đây.
 - Docker dùng `GET /ready` để biết chỉ mục đã nạp xong. Kết quả kèm số truyện đang có. Cổng 8090 chỉ phục vụ trên mạng Docker nội bộ.
 - Khi import truyện, backend hoặc crawler chỉ cần commit giao dịch. Consumer trên RabbitMQ đảm nhiệm phần tạo vector nền.
 

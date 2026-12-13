@@ -36,17 +36,24 @@ def test_empty_search_and_invalid_page(service):
         assert client.get("/ready").json()["books"] == 3
 
 
-def test_titles_then_meaning_and_the_model_runs_only_when_needed(service):
+def test_title_search_never_runs_the_model(service):
     with TestClient(service) as client:
         def rank(**params):
-            return client.get("/rank", params=params).json()
+            return client.get("/rank", params={"mode": "title", **params}).json()
 
-        assert rank(query="kiem", limit=2) == {"ids": [1, 2], "total": 3}
-        service.state.encode_query.assert_not_called()
-        assert rank(query="kiem", limit=2, page=2) == {"ids": [3], "total": 3}
-        service.state.encode_query.assert_called_once_with("kiem")
-        assert rank(query="  che trời  ", limit=2) == {"ids": [3, 1], "total": 3}
-        service.state.encode_query.assert_called_with("che trời")
+        assert rank(query="kiem", limit=1) == {"ids": [1], "total": 2}
+        assert rank(query="kiem", limit=1, page=2) == {"ids": [2], "total": 2}
+        assert rank(query="giaf thien") == {"ids": [3], "total": 1}
+        assert rank(query="không có") == {"ids": [], "total": 0}
+    service.state.encode_query.assert_not_called()
+
+
+def test_search_by_meaning_is_the_default_and_ignores_titles(service):
+    with TestClient(service) as client:
+        response = client.get("/rank", params={"query": "  kiem lai ", "limit": 2})
+        assert response.json() == {"ids": [3, 1], "total": 3}
+        assert client.get("/rank", params={"query": "x", "mode": "other"}).status_code == 422
+    service.state.encode_query.assert_called_once_with("kiem lai")
 
 
 async def refresh(index, row):

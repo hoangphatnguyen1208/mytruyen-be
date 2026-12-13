@@ -1,4 +1,4 @@
-"""In-memory hybrid search: title matches, then near-miss titles, then meaning."""
+"""In-memory search by title and by meaning."""
 import re
 import unicodedata
 import zlib
@@ -8,11 +8,10 @@ import numpy as np
 
 DIMENSIONS = 320
 SIGNATURE_BYTES = 256
-MAX_TITLE_MATCHES = 50
-MAX_NEAR_MISSES = 5
-MAX_CANDIDATES = 60
+MAX_NEAR_MISSES = 20
+MAX_CANDIDATES = 200
 # A title counts as misspelled when it is at most one wrong letter in this many away.
-LETTERS_PER_TYPO = 7
+LETTERS_PER_TYPO = 5
 
 
 def words_of(text: str) -> str:
@@ -135,6 +134,10 @@ class SearchIndex:
         self.titles.pop()
 
     def by_title(self, query: str) -> list[int]:
+        """Books with the query in their title, or else titles that look like a misspelled query."""
+        return self.containing(query) or self.misspelled(query)
+
+    def containing(self, query: str) -> list[int]:
         """Books with the query in their title, closest first. The last word may be incomplete."""
         words, plain = words_of(query), plain_of(query)
         if not plain:
@@ -156,9 +159,9 @@ class SearchIndex:
         if ranked and not ranked[0][0]:
             # Other accents are a fallback: tiền is not tiên, and "sủng mị" is not "súng miền".
             ranked = [r for r in ranked if not r[0] or (" " in words and r[1] < 3)]
-        return [book_id for *_, book_id in ranked[:MAX_TITLE_MATCHES]]
+        return [book_id for *_, book_id in ranked]
 
-    def by_near_miss(self, query: str) -> list[int]:
+    def misspelled(self, query: str) -> list[int]:
         """Books whose title contains a slightly misspelled query."""
         plain = plain_of(query)
         limit = len(plain) // LETTERS_PER_TYPO
@@ -178,21 +181,11 @@ class SearchIndex:
                 ranked.append((edits, len(title), int(self.ids[row])))
         return [book_id for *_, book_id in sorted(ranked)[:MAX_NEAR_MISSES]]
 
-    def leading(self, query: str) -> list[int]:
-        """Books to show before the ranking by meaning."""
-        return self.by_title(query) or self.by_near_miss(query)
-
-    def page(self, leading: list[int], vector: np.ndarray | None, offset: int, limit: int) -> dict:
-        """One page of the leading books followed by the rest. No vector is needed within the leading books."""
-        leading = [book_id for book_id in leading if book_id in self.rows]
+    def by_meaning(self, vector: np.ndarray, offset: int, limit: int) -> tuple[list[int], int]:
+        """One page of the books whose embedding is closest to the vector, and how many there are."""
         size = len(self)
-        rest = self.embedded[:size].copy()
-        rest[[self.rows[book_id] for book_id in leading]] = False
-        ids = leading[offset:offset + limit]
-        start = max(offset - len(leading), 0)
-        wanted = min(limit - len(ids), int(rest.sum()) - start)
-        if wanted > 0 and vector is not None:
-            scores = np.where(rest, self.vectors[:size] @ vector, -np.inf)
-            order = np.lexsort((self.ids[:size], -scores))
-            ids = ids + self.ids[:size][order[start:start + wanted]].tolist()
-        return {"ids": ids, "total": len(leading) + int(rest.sum())}
+        embedded = self.embedded[:size]
+        total = int(embedded.sum())
+        scores = np.where(embedded, self.vectors[:size] @ vector, -np.inf)
+        order = np.lexsort((self.ids[:size], -scores))[:total]
+        return self.ids[:size][order[offset:offset + limit]].tolist(), total
