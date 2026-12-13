@@ -51,7 +51,7 @@ services:
         depends_on:
             mytruyen-db:
                 condition: service_healthy
-            f2-ranker:
+            catalog-search:
                 condition: service_healthy
         ports:
             - "8000:8000"
@@ -79,14 +79,14 @@ services:
             timeout: 5s
             retries: 5
     
-    f2-ranker:
-        image: ${MYTRUYEN_F2_IMAGE:-hoangphat120805/mytruyen-be:f2-ranker-latest}
+    catalog-search:
+        image: ${CATALOG_SEARCH_IMAGE:-hoangphat120805/mytruyen-be:catalog-search-latest}
         build:
             context: f2llm
             dockerfile: Dockerfile
         restart: unless-stopped
         environment:
-            CATALOG_DSN: ${F2_CATALOG_DSN:-${POSTGRES_URL:?}}
+            CATALOG_DSN: ${CATALOG_SEARCH_DSN:-${POSTGRES_URL:?}}
             RABBITMQ_URL: ${RABBITMQ_URL:?}
             TOKENIZERS_PARALLELISM: "false"
         networks: [mytruyen-net]

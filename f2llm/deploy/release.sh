@@ -6,7 +6,7 @@ run=${3:?}
 [[ "$sha" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[0-9]+$ ]]
 case "$service" in
   mytruyen-be) key=MYTRUYEN_API_IMAGE; prefix="" ;;
-  f2-ranker) key=MYTRUYEN_F2_IMAGE; prefix=f2-ranker- ;;
+  catalog-search) key=CATALOG_SEARCH_IMAGE; prefix=catalog-search- ;;
   *) exit 2 ;;
 esac
 release=$PWD

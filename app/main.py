@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     await app.state.rabbitmq_channel.declare_queue(settings.RABBITMQ_QUEUE_CRAWL, durable=True)
     logger.info("RabbitMQ channel created successfully.")
     
-    async with AsyncClient(base_url="http://f2-ranker:8090", trust_env=False, timeout=20) as rank_client:
+    async with AsyncClient(base_url="http://catalog-search:8090", trust_env=False, timeout=20) as rank_client:
         app.state.rank_client = rank_client
         async with dashboard_cache(), AsyncClient(base_url=settings.SEARCH_HARNESS_URL, timeout=95, trust_env=False) as harness_client:
             app.state.harness_client = harness_client
