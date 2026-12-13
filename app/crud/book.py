@@ -3,8 +3,8 @@ from sqlmodel import func, select
 from sqlalchemy import case
 from sqlalchemy.orm import selectinload
 
-from app.models import Book, BookGenre, Genre, Tag
-from app.schema.book import BookCreate, BookUpdate
+from app.models import Author, Book, BookGenre, Genre, Tag
+from app.schema.book import BookCreate, BookUpdate, LatestBook
 
 async def create_book(session: AsyncSession, book_create: BookCreate) -> Book:
     db_book = Book.model_validate(book_create)
@@ -75,6 +75,19 @@ async def get_books(
     statement = statement.order_by(Book.id.desc()).offset(skip).limit(limit)
     books = await session.exec(statement)
     return books.all()
+
+async def get_latest_books(session: AsyncSession, limit: int) -> list[LatestBook]:
+    genre = (select(func.min(Genre.name)).join(BookGenre, BookGenre.genre_id == Genre.id)
+             .where(BookGenre.book_id == Book.id).correlate(Book).scalar_subquery())
+    rows = await session.exec(
+        select(Book.id, Book.name, Book.slug, Author.name.label("author"), genre.label("genre"),
+               Book.chapter_count, Book.new_chap_at)
+        .join(Author, Author.id == Book.author_id, isouter=True)
+        .where(Book.published)
+        .order_by(Book.new_chap_at.desc(), Book.id.desc())
+        .limit(limit)
+    )
+    return [LatestBook.model_validate(row._mapping) for row in rows]
 
 async def get_book_by_id(session: AsyncSession, book_id: int) -> Book | None:
     book = await session.exec(select(Book).where(Book.id == book_id))

@@ -1,3 +1,6 @@
+import asyncio
+from time import monotonic
+
 from app.core.config import settings
 from app.crud import (
     author as crud_author,
@@ -7,7 +10,7 @@ from app.crud import (
     tag as crud_tag,
 )
 from app.models import Book
-from app.schema.book import BookCreate, BookRegister, BookUpdate
+from app.schema.book import BookCreate, BookRegister, BookUpdate, LatestBook
 from app.schema.search import Data, Message
 from app.schema.response import Pagination
 from app.utilities.exceptions.http.exc_400 import http_exc_400_bad_book_request
@@ -29,6 +32,23 @@ async def get_books(session, skip: int, limit: int, sort: str | None = None, **f
         total_pages=(total + limit - 1) // limit
     )
     return books, pagination
+
+LATEST_SECONDS = 30
+latest_books: list[LatestBook] = []
+latest_loaded_at: float | None = None
+latest_lock = asyncio.Lock()
+
+async def get_latest_books(session) -> list[LatestBook]:
+    """Each process asks the database once per LATEST_SECONDS, however many readers are waiting."""
+    global latest_books, latest_loaded_at
+    def fresh():
+        return latest_loaded_at is not None and monotonic() - latest_loaded_at < LATEST_SECONDS
+    if not fresh():
+        async with latest_lock:
+            if not fresh():
+                latest_books = await crud_book.get_latest_books(session, limit=10)
+                latest_loaded_at = monotonic()
+    return latest_books
 
 async def create_book(session, creator_id: str, book_register: BookRegister) -> Book:
     existing_book = await crud_book.get_book_by_slug(session, book_register.slug)

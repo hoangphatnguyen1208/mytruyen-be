@@ -7,7 +7,7 @@ from app.api.deps import SessionDep, CurrentAdmin, ClientDep
 from app.crud import book as crud_book
 from app.service import book as service_book
 
-from app.schema.book import BookPublic, BookUpdate, BookRegister
+from app.schema.book import BookPublic, BookUpdate, BookRegister, LatestBook
 from app.schema.response import Response, ResponseList, ResponsePage
 
 router = APIRouter(prefix="/books", tags=["book"])
@@ -46,6 +46,12 @@ async def get_books(
     )
     response.headers["Server-Timing"] = f"catalog-db;dur={(perf_counter()-start)*1000:.1f}"
     return ResponsePage(status_code=200, success=True, message="Books retrieved successfully", data=db_books, pagination=pagination)
+
+@router.get("/latest", response_model=ResponseList[LatestBook])
+async def get_latest_books(session: SessionDep, response: HTTPResponse):
+    books = await service_book.get_latest_books(session)
+    response.headers["Cache-Control"] = f"public, max-age={service_book.LATEST_SECONDS}"
+    return ResponseList(status_code=200, success=True, message="Latest books retrieved successfully", data=books)
 
 @router.get("/id/{book_id}", response_model=Response[BookPublic])
 async def get_book_by_id(book_id: int, session: SessionDep):
