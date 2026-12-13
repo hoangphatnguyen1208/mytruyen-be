@@ -10,7 +10,7 @@ ROOT = settings.API_V1_STR + "/search/"
 
 @pytest.fixture
 async def ranker(db_session, test_admin, monkeypatch):
-    """A stand-in for f2-ranker that records what it was asked."""
+    """A stand-in for catalog-search that records what it was asked."""
     db_session.add(BookStatus(id=1, name="Hoàn thành", slug="hoan-thanh"))
     for book_id in (1, 2, 3):
         db_session.add(Book(id=book_id, name=f"Truyện {book_id}", slug=f"truyen-{book_id}", kind=1, sex=1,

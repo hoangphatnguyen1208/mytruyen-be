@@ -1,19 +1,19 @@
 # Tìm kiếm truyện bằng F2LLM
 
-Dịch vụ nội bộ `f2-ranker:8090/rank` có hai chế độ. Dịch vụ trả về các ID theo thứ tự và tổng số truyện, backend lấy thông tin từng truyện và trả kết quả cho frontend.
+Dịch vụ nội bộ `catalog-search:8090/rank` có hai chế độ. Dịch vụ trả về các ID theo thứ tự và tổng số truyện, backend lấy thông tin từng truyện và trả kết quả cho frontend.
 
 | API của backend | `mode` | Cách tìm |
 | --- | --- | --- |
 | `GET /api/v1/search/title` | `title` | So chữ trong tên truyện, không phân biệt hoa thường, dấu câu và dấu tiếng Việt. Truyện trùng đúng tên đứng đầu. Khi không có tên nào khớp, tìm tên gõ sai khoảng một trên mỗi 5 chữ cái. Không chạy model. |
 | `GET /api/v1/search/embedding` | `meaning` (mặc định) | F2LLM tạo vector cho câu hỏi và so với vector của tên, tác giả, phần giới thiệu từng truyện theo khoảng cách cosine. |
 
-`index.py` giữ tên và vector của các truyện đã xuất bản trong RAM (khoảng 60 MB cho 33 nghìn truyện, chưa tính chuỗi tên), nên một lượt tìm không truy vấn PostgreSQL. Chỉ mục được nạp khi khởi động và cập nhật theo từng sự kiện truyện. Vì vậy chỉ chạy một bản `f2-ranker`, và cần khởi động lại sau khi nạp vector hàng loạt bằng `import.sh`.
+`index.py` giữ tên và vector của các truyện đã xuất bản trong RAM (khoảng 60 MB cho 33 nghìn truyện, chưa tính chuỗi tên), nên một lượt tìm không truy vấn PostgreSQL. Chỉ mục được nạp khi khởi động và cập nhật theo từng sự kiện truyện. Vì vậy chỉ chạy một bản `catalog-search`, và cần khởi động lại sau khi nạp vector hàng loạt bằng `import.sh`.
 
 ### Chạy và kiểm thử
 
 Từ thư mục `f2llm/`, chạy `uv run --frozen --python 3.12 python -m pytest -q` để test. Để chạy ứng dụng trực tiếp, điền `.env` theo `.env.example`, trỏ `MODEL_DIR` tới thư mục có `model.onnx` và `tokenizer.json` rồi chạy `uv run --env-file .env uvicorn src.main:app --port 8090`. PostgreSQL cần có migration của backend và RabbitMQ cần truy cập được.
 
-Dockerfile tải model và kiểm tra checksum khi build. Cả hai ứng dụng dùng một file `docker-compose.yaml` ở gốc repo. Workflow F2LLM chỉ phát hành service `f2-ranker`. Workflow backend chỉ phát hành `mytruyen-be`. Thay đổi Compose hoặc logic phát hành chung kích hoạt cả hai.
+Dockerfile tải model và kiểm tra checksum khi build. Cả hai ứng dụng dùng một file `docker-compose.yaml` ở gốc repo. Workflow `catalog-search` chỉ phát hành service `catalog-search`. Workflow backend chỉ phát hành `mytruyen-be`. Thay đổi Compose hoặc logic phát hành chung kích hoạt cả hai.
 
 ### Giao tiếp nội bộ
 
@@ -35,7 +35,7 @@ Dockerfile tải model và kiểm tra checksum khi build. Cả hai ứng dụng 
 - `api.py` cung cấp hai endpoint nội bộ. `GET /rank` xếp hạng truyện và `GET /ready` kiểm tra dịch vụ. Tiến trình này cũng tự cập nhật vector khi tên truyện, tác giả hoặc phần giới thiệu thay đổi.
 - `schema.sql` định nghĩa bảng PostgreSQL `mytruyen_search.book_embedding` để lưu vector 320 chiều của mỗi truyện.
 - `mytruyen_search.search_book` là bản sao tên, slug, tác giả, phần giới thiệu và trạng thái xuất bản, do trigger trên `public.book` và `public.author` cập nhật. Dịch vụ không cần đọc schema `public`.
-- `role.sql` tạo tài khoản `f2_ranker` chỉ có quyền trên `mytruyen_search`. Chạy một lần bằng tài khoản chủ database, đặt mật khẩu, rồi điền DSN vào `F2_CATALOG_DSN`. Khi biến này trống, dịch vụ dùng `POSTGRES_URL`.
+- `role.sql` tạo tài khoản `catalog_search` chỉ có quyền trên `mytruyen_search`. Chạy một lần bằng tài khoản chủ database, đặt mật khẩu, rồi điền DSN vào `CATALOG_SEARCH_DSN`. Khi biến này trống, dịch vụ dùng `POSTGRES_URL`.
 
 ### Từ giao dịch import đến vector
 

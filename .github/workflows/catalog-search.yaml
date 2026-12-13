@@ -1,0 +1,17 @@
+name: Catalog search CI/CD
+on:
+  push:
+    branches: [master]
+    paths: ["f2llm/**","tests/embedding_queue_integration.py",".github/workflows/catalog-search.yaml",".github/workflows/service.yaml","docker-compose.yaml"]
+  pull_request:
+    branches: [master]
+    paths: ["f2llm/**","tests/embedding_queue_integration.py",".github/workflows/catalog-search.yaml",".github/workflows/service.yaml","docker-compose.yaml"]
+  workflow_dispatch:
+jobs:
+  release:
+    uses: ./.github/workflows/service.yaml
+    with:
+      service: catalog-search
+      context: f2llm
+      prefix: "catalog-search-"
+    secrets: inherit
