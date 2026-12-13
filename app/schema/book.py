@@ -57,6 +57,16 @@ class BookPublic(BookBase):
     genres: list[GenrePublic] 
     tags: list[TagPublic]
 
+class LatestBook(SQLModel):
+    """What the "just updated" list on the home page shows."""
+    id: int
+    name: str
+    slug: str
+    author: str | None
+    genre: str | None
+    chapter_count: int
+    new_chap_at: datetime
+
 class BookUpdate(SQLModel):
     name: str | None = None
     slug: str | None = None
