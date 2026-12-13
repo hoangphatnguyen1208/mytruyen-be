@@ -16,23 +16,27 @@ from sqlalchemy import create_engine
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["EMBEDDING_QUEUE"] = f"test.mytruyen.embedding.{uuid4().hex}"
-from f2llm.src.jobs import QUEUE, run_jobs
+sys.path.insert(0, str(ROOT / "f2llm"))
+from src.jobs import QUEUE, run_jobs
+from src.repository import load_index, refresh_book
 
 DSN = os.environ["TEST_CATALOG_DSN"]
 VECTOR = "[" + ",".join(["1"] * 320) + "]"
 
 
 def migrate():
-    migration_path = ROOT / "alembic/versions/e31f7721a008_embedding_events.py"
-    spec = importlib.util.spec_from_file_location("events", migration_path)
-    migration = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migration)
+    migrations = []
+    for name in ("e31f7721a008_embedding_events", "b7d2c94e1f30_search_book"):
+        spec = importlib.util.spec_from_file_location(name, ROOT / f"alembic/versions/{name}.py")
+        migrations.append(importlib.util.module_from_spec(spec))
+        spec.loader.exec_module(migrations[-1])
     with create_engine(DSN).begin() as connection:
         connection.exec_driver_sql("CREATE TABLE author(id integer primary key,name text)")
-        connection.exec_driver_sql("CREATE TABLE book(id integer primary key,name text,synopsis text,published boolean,author_id integer references author)")
+        connection.exec_driver_sql("CREATE TABLE book(id integer primary key,name text,slug text,synopsis text,published boolean,author_id integer references author)")
         connection.exec_driver_sql((ROOT / "f2llm/deploy/schema.sql").read_text())
         with Operations.context(MigrationContext.configure(connection)):
-            migration.upgrade()
+            for migration in migrations:
+                migration.upgrade()
 
 
 async def check():
@@ -41,21 +45,25 @@ async def check():
         await connection.execute("INSERT INTO author VALUES(1,'Author')")
         tx = connection.transaction()
         await tx.start()
-        await connection.execute("INSERT INTO book VALUES(1,'Novel','Plot',true,1)")
+        await connection.execute("INSERT INTO book VALUES(1,'Novel','novel-1','Plot',true,1)")
         assert await pool.fetchval("SELECT count(*) FROM mytruyen_search.embedding_outbox") == 0
         await tx.rollback()
         assert await pool.fetchval("SELECT count(*) FROM mytruyen_search.embedding_outbox") == 0
-    await pool.execute("INSERT INTO book VALUES(2,'Novel','Plot',false,1)")
+    await pool.execute("INSERT INTO book VALUES(2,'Novel','novel-2','Plot',false,1)")
     assert await pool.fetchval("SELECT count(*) FROM mytruyen_search.embedding_outbox") == 0
     await pool.execute("UPDATE book SET published=true WHERE id=2")
-    await pool.execute("INSERT INTO book VALUES(3,'New','Plot',true,1)")
+    await pool.execute("INSERT INTO book VALUES(3,'New','new','Plot',true,1)")
     assert await pool.fetchval("SELECT count(*) FROM mytruyen_search.embedding_outbox") == 2
     calls = []
     def encode(document):
         calls.append(document)
         return VECTOR
 
-    task = asyncio.create_task(run_jobs(pool, encode, os.environ["RABBITMQ_URL"]))
+    index = await load_index(pool)
+    async def refresh(book_id):
+        await refresh_book(pool, index, book_id)
+
+    task = asyncio.create_task(run_jobs(pool, encode, refresh, os.environ["RABBITMQ_URL"]))
     async def caught_up():
         for _ in range(100):
             remaining = await pool.fetchval("""
@@ -75,6 +83,13 @@ async def check():
         await pool.execute("UPDATE book SET synopsis='Edited' WHERE id=2")
         await caught_up()
         assert len(calls) == 5
+        await pool.execute("UPDATE book SET published=false WHERE id=2")
+        await pool.execute("DELETE FROM book WHERE id=3")
+        for _ in range(100):
+            if not len(index):
+                break
+            await asyncio.sleep(0.1)
+        assert not len(index) and len(calls) == 5
     finally:
         task.cancel()
         with suppress(asyncio.CancelledError):
