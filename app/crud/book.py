@@ -1,8 +1,9 @@
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel import func, select
+from sqlalchemy import case
 from sqlalchemy.orm import selectinload
 
-from app.models import Book, Genre, Tag
+from app.models import Book, BookGenre, Genre, Tag
 from app.schema.book import BookCreate, BookUpdate
 
 async def create_book(session: AsyncSession, book_create: BookCreate) -> Book:
@@ -23,36 +24,55 @@ async def create_book(session: AsyncSession, book_create: BookCreate) -> Book:
     await session.refresh(db_book)
     return db_book
 
-async def get_book_count(session: AsyncSession, status: int | None = None) -> int:
-    statement = select(func.count()).select_from(Book)
+# A single 5-star review should not outrank hundreds of good ones, so ratings are pulled
+# towards the catalog average (4.7) as if every rated book had 10 more average reviews.
+RATING = case(
+    (Book.average_rating > 0, (Book.average_rating * Book.review_count + 4.7 * 10) / (Book.review_count + 10)),
+    else_=0,
+)
+SORTS = {
+    "rating": RATING,
+    **{name: getattr(Book, name) for name in (
+        "name", "created_at", "updated_at", "published_at", "new_chap_at", "chapter_count", "chapter_per_week",
+        "word_count", "view_count", "comment_count", "review_count", "bookmark_count", "average_rating")},
+}
+
+def book_conditions(
+    status: int | None = None,
+    genre: str | None = None,
+    sex: int | None = None,
+    min_chapters: int | None = None,
+    max_chapters: int | None = None,
+) -> list:
+    conditions = [Book.published]
     if status is not None:
-        statement = statement.where(Book.status_id == status)
-    result = await session.exec(statement)
+        conditions.append(Book.status_id == status)
+    if genre:
+        # A subquery keeps one row per book, whatever number of genres it has.
+        conditions.append(Book.id.in_(
+            select(BookGenre.book_id).join(Genre, Genre.id == BookGenre.genre_id).where(Genre.slug == genre)))
+    if sex is not None:
+        conditions.append(Book.sex == sex)
+    if min_chapters is not None:
+        conditions.append(Book.chapter_count >= min_chapters)
+    if max_chapters is not None:
+        conditions.append(Book.chapter_count <= max_chapters)
+    return conditions
+
+async def get_book_count(session: AsyncSession, **filters) -> int:
+    result = await session.exec(select(func.count()).select_from(Book).where(*book_conditions(**filters)))
     return result.first()
 
 async def get_books(
-    session: AsyncSession,
-    skip: int = 0,
-    limit: int = 10,
-    sort: str | None = None,
-    status: int | None = None,
+    session: AsyncSession, skip: int = 0, limit: int = 10, sort: str | None = None, **filters
 ) -> list[Book]:
-    statement = select(Book)
-    
-    if status is not None:
-        statement = statement.where(Book.status_id == status)
-    
-    # Apply sorting
+    """`sort` is a key of SORTS, with a leading "-" for descending."""
+    statement = select(Book).where(*book_conditions(**filters))
     if sort:
-        if sort.startswith("-"):
-            sort_field = sort[1:]
-            statement = statement.order_by(getattr(Book, sort_field).desc())
-        else:
-            statement = statement.order_by(getattr(Book, sort).asc())
-    
-    # Apply pagination
-    statement = statement.offset(skip).limit(limit)
-    
+        column = SORTS[sort.removeprefix("-")]
+        statement = statement.order_by(column.desc() if sort.startswith("-") else column.asc())
+    # Ties need a fixed order, or a book can appear on two pages.
+    statement = statement.order_by(Book.id.desc()).offset(skip).limit(limit)
     books = await session.exec(statement)
     return books.all()
 

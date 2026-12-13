@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Response as HTTPResponse, status
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response as HTTPResponse, status
 from time import perf_counter
 from app.api.deps import SessionDep, CurrentAdmin, ClientDep
 
@@ -19,10 +21,15 @@ async def create_book(session: SessionDep, current_admin: CurrentAdmin, book_reg
 async def get_books(
     session: SessionDep,
     response: HTTPResponse,
-    page: int = 1,
-    limit: int = 10,
+    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     status: int | None = None,
-    sort: str | None = None,
+    genre: Annotated[str | None, Query(max_length=100, description="Genre slug")] = None,
+    sex: Annotated[int | None, Query(description="1: for male readers, 2: for female readers")] = None,
+    min_chapters: Annotated[int | None, Query(ge=0)] = None,
+    max_chapters: Annotated[int | None, Query(ge=0)] = None,
+    sort: Annotated[str | None, Query(pattern=f"^-?({'|'.join(crud_book.SORTS)})$",
+                                      description="Prefix with - for descending")] = None,
 ):
     skip = (page - 1) * limit
     start = perf_counter()
@@ -30,8 +37,12 @@ async def get_books(
         session=session,
         skip=skip,
         limit=limit,
-        status=status,
         sort=sort,
+        status=status,
+        genre=genre,
+        sex=sex,
+        min_chapters=min_chapters,
+        max_chapters=max_chapters,
     )
     response.headers["Server-Timing"] = f"catalog-db;dur={(perf_counter()-start)*1000:.1f}"
     return ResponsePage(status_code=200, success=True, message="Books retrieved successfully", data=db_books, pagination=pagination)

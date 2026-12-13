@@ -19,9 +19,9 @@ from app.utilities.exceptions.http.exc_404 import (
     http_exc_404_tag_not_found_request,
 )
 
-async def get_books(session, skip: int, limit: int, sort: str | None = None, status: int | None = None) -> tuple[list[Book], Pagination]:
-    books = await crud_book.get_books(session, skip, limit, sort, status)
-    total = await crud_book.get_book_count(session, status)
+async def get_books(session, skip: int, limit: int, sort: str | None = None, **filters) -> tuple[list[Book], Pagination]:
+    books = await crud_book.get_books(session, skip, limit, sort, **filters)
+    total = await crud_book.get_book_count(session, **filters)
     pagination = Pagination(
         page=(skip // limit) + 1, 
         size=limit, 
