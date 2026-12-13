@@ -166,7 +166,7 @@ async def test_no_stale_claim_on_conflict_and_upstream_error():
 async def test_budget_exhaustion_cannot_publish_unreviewed_answer():
     steps = iter([{"next_query": "truyện A"}, {"findings": [{"text": "A", "ids": [1]}]}])
     result, calls = await exercise(steps, harness_input_per_million=0,
-                                   harness_output_per_million=1, harness_budget_usd="0.0024")
+                                   harness_output_per_million=1, harness_budget_usd="0.006")
     assert calls == ["openrouter.ai", "web", "openrouter.ai"]
     assert result.status == "insufficient" and not result.claims and result.missing
 
@@ -202,6 +202,7 @@ async def test_json_reply_is_read_without_retry(reply):
     step, requests = await ask_with_replies(reply)
     assert step.next_query == "truyện A" and len(requests) == 1
     assert requests[0]["response_format"] == {"type": "json_object"}
+    assert requests[0]["reasoning"] == {"effort": "low"}
 
 
 @pytest.mark.parametrize("bad", [

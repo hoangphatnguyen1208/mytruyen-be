@@ -76,7 +76,8 @@ một cụm liên tục từ excerpt của mỗi nguồn hỗ trợ (8 đến 12
 REPAIR = """
 Lần trả lời trước không đọc được vì sai định dạng hoặc bị cắt giữa chừng. Trả lại đầy đủ, ngắn gọn,
 chỉ gồm một đối tượng JSON đúng cấu trúc trên, không kèm lời dẫn. Lỗi: """
-COMPLETION_LIMIT = 1200
+# Reasoning tokens count toward this limit. Replies themselves stay well under 1,200 tokens.
+COMPLETION_LIMIT = 3000
 
 
 class BudgetExhausted(Exception):
@@ -102,7 +103,7 @@ class Model:
                 f"{'.'.join(map(str, item['loc']))} {item['msg']}".strip()
                 for item in error.errors(include_input=False, include_url=False)[:3]
             )
-        # Reasoning tokens count toward the limit, so leave the second attempt more room.
+        # A reply is often empty because reasoning used the whole limit, so allow more room.
         reply = await self._complete(prompt + REPAIR + details[:300], content, 2 * COMPLETION_LIMIT)
         return parse_reply(reply, schema)
 
@@ -122,6 +123,7 @@ class Model:
                 "max_tokens": completion_limit,
                 # Endpoints without JSON mode ignore this, so replies are still parsed defensively.
                 "response_format": {"type": "json_object"},
+                "reasoning": {"effort": "low"},
                 "provider": {"max_price": {
                     "prompt": float(config.harness_input_per_million),
                     "completion": float(config.harness_output_per_million),
