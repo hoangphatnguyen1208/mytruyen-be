@@ -235,6 +235,16 @@ async def test_malformed_review_is_retried_before_publishing_claims():
     assert calls.count("openrouter.ai") == 4
 
 
+async def test_only_titles_named_in_verified_claims_are_returned():
+    steps = iter([{"next_query": "truyện A"}, {
+        "findings": [{"text": "Truyện là Phàm Nhân Tu Tiên", "ids": [1]}, {"text": "Hoặc Già Thiên", "ids": [1]}],
+        "titles": ["Phàm nhân tu tiên", "Phàm nhân tu tiên", "Già Thiên", "Kiếm Lai"]}])
+    checks = {"checks": [review("supported", "story synopsis")["checks"][0],
+                         {"index": 1, "verdict": "unsupported"}]}
+    result, _ = await exercise(steps, "overview", reviews=iter([checks]))
+    assert len(result.claims) == 1 and result.titles == ["Phàm nhân tu tiên"]
+
+
 def test_history_keeps_latest_correction():
     from search_harness.service import recent_history
 

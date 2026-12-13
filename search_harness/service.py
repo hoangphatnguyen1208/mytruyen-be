@@ -46,6 +46,8 @@ async def verify(model: Model, context: dict, step: Decision, result: SearchResu
     if rejected:
         missing.append("Một số nhận định chưa có nguồn đối chiếu đáng tin cậy.")
     result.claims = claims
+    result.titles = [title for title in dict.fromkeys(step.titles)
+                     if any(title.casefold() in claim.text.casefold() for claim in claims)]
     result.missing = missing
     result.assumptions = step.assumptions
     return rejected

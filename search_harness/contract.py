@@ -30,6 +30,8 @@ class Claim(BaseModel):
 class SearchResult(BaseModel):
     status: Literal["answered", "partial", "insufficient", "off_topic"]
     claims: list[Claim] = Field(default_factory=list)
+    # Works named in the claims above, for matching against the catalog.
+    titles: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
     searches: int = 0
