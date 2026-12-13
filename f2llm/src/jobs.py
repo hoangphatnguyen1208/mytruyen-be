@@ -44,7 +44,7 @@ async def publish_events(pool, channel):
             await pool.execute("DELETE FROM mytruyen_search.embedding_outbox WHERE event_id=$1", row["event_id"])
 
 
-async def consume_events(pool, encode, queue):
+async def consume_events(pool, encode, refresh, queue):
     async with queue.iterator() as messages:
         async for message in messages:
             try:
@@ -60,9 +60,10 @@ async def consume_events(pool, encode, queue):
                 if row:
                     vector = await asyncio.to_thread(encode, row["document"])
                     await pool.execute(UPSERT, book_id, row["digest"], vector)
+                await refresh(book_id)
 
 
-async def run_jobs(pool, encode, broker_url):
+async def run_jobs(pool, encode, refresh, broker_url):
     while True:
         try:
             async with await aio_pika.connect(broker_url, timeout=10) as connection:
@@ -72,7 +73,7 @@ async def run_jobs(pool, encode, broker_url):
                 queue = await consumer.declare_queue(QUEUE, durable=True, arguments={"x-max-priority": 1})
                 async with asyncio.TaskGroup() as tasks:
                     tasks.create_task(publish_events(pool, publisher))
-                    await consume_events(pool, encode, queue)
+                    await consume_events(pool, encode, refresh, queue)
                     raise ConnectionError("Embedding consumer stopped")
         except Exception:
             logging.exception("Embedding queue interrupted; reconnecting in 3 seconds")

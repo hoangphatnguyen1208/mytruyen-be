@@ -86,7 +86,7 @@ services:
             dockerfile: Dockerfile
         restart: unless-stopped
         environment:
-            CATALOG_DSN: ${POSTGRES_URL:?}
+            CATALOG_DSN: ${F2_CATALOG_DSN:-${POSTGRES_URL:?}}
             RABBITMQ_URL: ${RABBITMQ_URL:?}
             TOKENIZERS_PARALLELISM: "false"
         networks: [mytruyen-net]
