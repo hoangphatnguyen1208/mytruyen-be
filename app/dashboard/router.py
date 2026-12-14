@@ -1,21 +1,30 @@
 from pathlib import Path
 import asyncio
 from contextlib import asynccontextmanager
+from hashlib import sha256
 import logging
 from typing import Literal
 from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from redis.exceptions import RedisError
 
 from app.api.deps import CurrentAdmin, SessionDep
 from app.core.db import async_session_factory
 from app.dashboard.report import build_report, demo_report, fetch_catalog_data
-from app.dashboard.snapshot import build_snapshot, build_snapshot_from_report
+from app.dashboard.snapshot import build_snapshot, build_snapshot_from_report, pack_snapshot, unpack_snapshot
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 PAGE = Path(__file__).with_name("index.html")
 PUBLIC_TTL = 900
+# Keyed by the dashboard code, so a new release never reads a snapshot written by an older one.
+SHARED_KEY = "dashboard:snapshot:" + sha256(
+    b"".join(path.read_bytes() for path in sorted(PAGE.parent.glob("*.py")))
+).hexdigest()[:12]
+# Longer than any build; only matters when a worker dies while holding the lock.
+BUILD_LOCK_TTL = 120
+shared_redis = None
 public_lock = asyncio.Lock()
 refresh_task = None
 logger = logging.getLogger(__name__)
@@ -60,20 +69,44 @@ async def catalog_snapshot(admin: CurrentAdmin, session: SessionDep, response: R
     return build_report(rows, "catalog", genre_map=genre_map, pipeline=pipeline, query_ms=query_ms)
 
 
+async def compute(session):
+    rows, genre_map, pipeline, query_ms = await fetch_catalog_data(session, public_only=True)
+    return await asyncio.to_thread(
+        build_snapshot,
+        rows,
+        genre_map=genre_map,
+        pipeline=pipeline,
+        query_ms=query_ms,
+        ttl_seconds=PUBLIC_TTL,
+    )
+
+
+async def load_or_compute(session):
+    """Return (snapshot, seconds it stays fresh); one worker computes and the others load its result."""
+    if shared_redis is None:
+        return await compute(session), PUBLIC_TTL
+    snapshot, ttl = None, PUBLIC_TTL
+    try:
+        async with shared_redis.lock(SHARED_KEY + ":lock", timeout=BUILD_LOCK_TTL, sleep=0.5):
+            packed = await shared_redis.get(SHARED_KEY)
+            if packed:
+                # One extra second, so the next refresh finds the key gone instead of reloading it.
+                ttl = max(0, await shared_redis.pttl(SHARED_KEY)) / 1000 + 1
+                snapshot = await asyncio.to_thread(unpack_snapshot, packed)
+            else:
+                snapshot = await compute(session)
+                await shared_redis.set(SHARED_KEY, await asyncio.to_thread(pack_snapshot, snapshot), ex=PUBLIC_TTL)
+    except RedisError:
+        logger.warning("Dashboard snapshot could not be shared through Redis", exc_info=True)
+    return snapshot or await compute(session), ttl
+
+
 async def rebuild(session):
     global public_snapshot, public_expires
     async with public_lock:
         if public_snapshot is None or monotonic() >= public_expires:
-            rows, genre_map, pipeline, query_ms = await fetch_catalog_data(session, public_only=True)
-            public_snapshot = await asyncio.to_thread(
-                build_snapshot,
-                rows,
-                genre_map=genre_map,
-                pipeline=pipeline,
-                query_ms=query_ms,
-                ttl_seconds=PUBLIC_TTL,
-            )
-            public_expires = monotonic() + PUBLIC_TTL
+            public_snapshot, ttl = await load_or_compute(session)
+            public_expires = monotonic() + ttl
     return public_snapshot
 
 
@@ -101,7 +134,9 @@ async def refresh_loop():
 
 
 @asynccontextmanager
-async def dashboard_cache():
+async def dashboard_cache(redis):
+    global shared_redis
+    shared_redis = redis
     timer = asyncio.create_task(refresh_loop())
     try:
         yield
@@ -110,6 +145,7 @@ async def dashboard_cache():
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        shared_redis = None
 
 
 async def get_public_snapshot(session):

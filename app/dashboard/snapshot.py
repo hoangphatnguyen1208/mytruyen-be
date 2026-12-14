@@ -2,15 +2,18 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+import json
 from time import perf_counter
+import zlib
 
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.dashboard.eda import analyze
 from app.dashboard.html_report import render_snapshot
 from app.dashboard.report import build_report
 
 PAGE_SIZE = 15
+CACHE_HEADERS = {"Cache-Control": "public, max-age=60"}
 
 
 def _compact_summary(profile):
@@ -47,7 +50,7 @@ class Snapshot:
     flagged: dict
     pipeline: dict
     telemetry: dict
-    data: JSONResponse
+    data: Response
     html: HTMLResponse
 
     def view(self, status="", issue="", page=1, genre="", search=""):
@@ -87,21 +90,56 @@ class Snapshot:
         }
 
 
+def _assemble(report, summaries, html, data):
+    books = report["books"]
+    flagged = defaultdict(list)
+    statuses, genres = set(), set()
+    for book in books:
+        statuses.add(book["status"])
+        genres.update(book.get("genres") or ())
+        if book["issues"]:
+            for scope in ("", book["status"]):
+                for issue in ("", *book["issues"]):
+                    flagged[scope, issue].append(book)
+    return Snapshot(
+        source=report["source"],
+        generated_at=report["generated_at"],
+        statuses=sorted(statuses),
+        genres=sorted(genres),
+        summaries=summaries,
+        books=books,
+        flagged=flagged,
+        pipeline=report.get("pipeline") or {"available": False},
+        telemetry=report["telemetry"],
+        data=data,
+        html=html,
+    )
+
+
+def pack_snapshot(snapshot):
+    """Serialize a built snapshot so other workers can serve it without recomputing."""
+    computed = JSONResponse({"summaries": snapshot.summaries, "html": snapshot.html.body.decode()})
+    # JSON escapes newlines inside strings, so the first raw one separates the two documents.
+    return zlib.compress(computed.body + b"\n" + snapshot.data.body, 1)
+
+
+def unpack_snapshot(packed):
+    computed, report = zlib.decompress(packed).split(b"\n", 1)
+    computed = json.loads(computed)
+    return _assemble(
+        json.loads(report),
+        computed["summaries"],
+        HTMLResponse(computed["html"], headers=CACHE_HEADERS),
+        Response(report, media_type="application/json", headers=CACHE_HEADERS),
+    )
+
+
 def build_snapshot_from_report(report, *, ttl_seconds=900):
     started = perf_counter()
     books = report["books"]
     groups = defaultdict(list)
-    flagged = defaultdict(list)
-    genre_set = set()
     for book in books:
-        status = book["status"]
-        groups[status].append(book)
-        for genre in book.get("genres") or ():
-            genre_set.add(genre)
-        if book["issues"]:
-            for scope in ("", status):
-                for issue in ("", *book["issues"]):
-                    flagged[scope, issue].append(book)
+        groups[book["status"]].append(book)
 
     summaries = {}
     for scope, group in {**groups, "": books}.items():
@@ -118,19 +156,11 @@ def build_snapshot_from_report(report, *, ttl_seconds=900):
         "chapters_counted": summaries[""]["totals"]["chapters"],
     }
     report["telemetry"] = telemetry
-    headers = {"Cache-Control": "public, max-age=60"}
-    return Snapshot(
-        source=report["source"],
-        generated_at=report["generated_at"],
-        statuses=sorted(groups.keys()),
-        genres=sorted(genre_set),
-        summaries=summaries,
-        books=books,
-        flagged=flagged,
-        pipeline=report.get("pipeline") or {"available": False},
-        telemetry=telemetry,
-        data=JSONResponse(report, headers=headers),
-        html=HTMLResponse(html_doc, headers=headers),
+    return _assemble(
+        report,
+        summaries,
+        HTMLResponse(html_doc, headers=CACHE_HEADERS),
+        JSONResponse(report, headers=CACHE_HEADERS),
     )
 
 
