@@ -1,7 +1,9 @@
 import asyncio
+from time import monotonic
 
 from redis.exceptions import ConnectionError
 
+from app.core.config import settings
 from app.dashboard import router
 from app.dashboard.report import demo_report
 from app.dashboard.snapshot import build_snapshot_from_report, pack_snapshot, unpack_snapshot
@@ -49,10 +51,20 @@ def test_unpacked_snapshot_serves_the_same_responses():
 
     for query in ({}, {"status": "Đang ra", "issue": "count"}, {"genre": "Tiên Hiệp"}, {"search": "a", "page": 2}):
         assert router.JSONResponse(loaded.view(**query)).body == router.JSONResponse(built.view(**query)).body
-    for name in ("data", "html"):
-        ours, theirs = getattr(loaded, name), getattr(built, name)
-        assert ours.body == theirs.body
-        assert dict(ours.headers) == dict(theirs.headers)
+    assert (loaded.data, loaded.html) == (built.data, built.html)
+
+
+async def test_public_data_stays_readable_after_a_compressed_request(client, monkeypatch):
+    monkeypatch.setattr(router, "public_snapshot", build_snapshot_from_report(demo_report()))
+    monkeypatch.setattr(router, "public_expires", monotonic() + router.PUBLIC_TTL)
+
+    for encoding in ("gzip", "gzip", "identity"):
+        response = await client.get(
+            f"{settings.API_V1_STR}/dashboard/public", headers={"Accept-Encoding": encoding}
+        )
+        assert response.headers.get("content-encoding", "identity") == encoding
+        assert response.headers["cache-control"] == "public, max-age=60"
+        assert len(response.json()["books"]) == 40
 
 
 async def test_four_workers_build_the_snapshot_once(monkeypatch):
@@ -61,7 +73,7 @@ async def test_four_workers_build_the_snapshot_once(monkeypatch):
     results = await asyncio.gather(*(router.load_or_compute(worker) for worker in range(4)))
 
     assert len(builds) == 1
-    assert len({snapshot.data.body for snapshot, _ in results}) == 1
+    assert len({snapshot.data for snapshot, _ in results}) == 1
     # Whoever loads it keeps it only for as long as the shared copy lives.
     assert sorted(ttl for _, ttl in results) == [401, 401, 401, 900]
 

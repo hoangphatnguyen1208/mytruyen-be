@@ -18,6 +18,7 @@ from app.dashboard.snapshot import build_snapshot, build_snapshot_from_report, p
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 PAGE = Path(__file__).with_name("index.html")
 PUBLIC_TTL = 900
+CACHE_HEADERS = {"Cache-Control": "public, max-age=60"}
 # Keyed by the dashboard code, so a new release never reads a snapshot written by an older one.
 SHARED_KEY = "dashboard:snapshot:" + sha256(
     b"".join(path.read_bytes() for path in sorted(PAGE.parent.glob("*.py")))
@@ -174,7 +175,8 @@ async def catalog_view(
 
 @router.get("/public")
 async def published_catalog(session: SessionDep):
-    return (await get_public_snapshot(session)).data
+    snapshot = await get_public_snapshot(session)
+    return Response(snapshot.data, media_type="application/json", headers=CACHE_HEADERS)
 
 
 @router.get("/report", response_class=HTMLResponse)
@@ -183,4 +185,4 @@ async def public_eda_report(
     source: Literal["published", "demo"] = "published",
 ):
     snapshot = get_demo_snapshot() if source == "demo" else await get_public_snapshot(session)
-    return snapshot.html
+    return HTMLResponse(snapshot.html, headers=CACHE_HEADERS)

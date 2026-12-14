@@ -6,14 +6,13 @@ import json
 from time import perf_counter
 import zlib
 
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse
 
 from app.dashboard.eda import analyze
 from app.dashboard.html_report import render_snapshot
 from app.dashboard.report import build_report
 
 PAGE_SIZE = 15
-CACHE_HEADERS = {"Cache-Control": "public, max-age=60"}
 
 
 def _compact_summary(profile):
@@ -50,8 +49,10 @@ class Snapshot:
     flagged: dict
     pipeline: dict
     telemetry: dict
-    data: Response
-    html: HTMLResponse
+    # Bodies, not Response objects: the gzip middleware edits response headers in place,
+    # so a response that is reused would keep the headers of an earlier request.
+    data: bytes
+    html: str
 
     def view(self, status="", issue="", page=1, genre="", search=""):
         if not genre and not search:
@@ -118,20 +119,15 @@ def _assemble(report, summaries, html, data):
 
 def pack_snapshot(snapshot):
     """Serialize a built snapshot so other workers can serve it without recomputing."""
-    computed = JSONResponse({"summaries": snapshot.summaries, "html": snapshot.html.body.decode()})
+    computed = JSONResponse({"summaries": snapshot.summaries, "html": snapshot.html})
     # JSON escapes newlines inside strings, so the first raw one separates the two documents.
-    return zlib.compress(computed.body + b"\n" + snapshot.data.body, 1)
+    return zlib.compress(computed.body + b"\n" + snapshot.data, 1)
 
 
 def unpack_snapshot(packed):
     computed, report = zlib.decompress(packed).split(b"\n", 1)
     computed = json.loads(computed)
-    return _assemble(
-        json.loads(report),
-        computed["summaries"],
-        HTMLResponse(computed["html"], headers=CACHE_HEADERS),
-        Response(report, media_type="application/json", headers=CACHE_HEADERS),
-    )
+    return _assemble(json.loads(report), computed["summaries"], computed["html"], report)
 
 
 def build_snapshot_from_report(report, *, ttl_seconds=900):
@@ -156,12 +152,7 @@ def build_snapshot_from_report(report, *, ttl_seconds=900):
         "chapters_counted": summaries[""]["totals"]["chapters"],
     }
     report["telemetry"] = telemetry
-    return _assemble(
-        report,
-        summaries,
-        HTMLResponse(html_doc, headers=CACHE_HEADERS),
-        JSONResponse(report, headers=CACHE_HEADERS),
-    )
+    return _assemble(report, summaries, html_doc, JSONResponse(report).body)
 
 
 def build_snapshot(rows, *, genre_map=None, pipeline=None, query_ms=None, ttl_seconds=900):
