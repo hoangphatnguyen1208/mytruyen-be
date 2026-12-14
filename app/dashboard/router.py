@@ -17,7 +17,7 @@ from app.dashboard.snapshot import build_snapshot, build_snapshot_from_report, p
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 PAGE = Path(__file__).with_name("index.html")
-PUBLIC_TTL = 900
+PUBLIC_TTL = 3600
 CACHE_HEADERS = {"Cache-Control": "public, max-age=60"}
 # Keyed by the dashboard code, so a new release never reads a snapshot written by an older one.
 SHARED_KEY = "dashboard:snapshot:" + sha256(

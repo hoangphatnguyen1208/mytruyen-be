@@ -344,7 +344,7 @@ details.arch summary{cursor:pointer;font-weight:650;color:var(--ink)}
     <div class="arch-grid">
       <div class="arch-box">
         <strong>1. Grain Preservation &amp; Chống Fan-out</strong>
-        Truy vấn gốc chạy ở grain <code>1 row / book</code>. Các bảng con <code>chapter</code>, <code>chapter_content</code>, <code>book_genre_link</code>, <code>book_tag_link</code> được pre-aggregate qua CTE theo <code>book_id</code>; mapping thể loại N-N truy vấn tách bảng cầu để không làm nhân bản số chương hay lượt xem.
+        Truy vấn gốc chạy ở grain <code>1 row / book</code>. Các bảng con <code>chapter</code>, <code>chapter_content</code> được pre-aggregate qua CTE theo <code>book_id</code>; mapping thể loại N-N truy vấn tách bảng cầu để không làm nhân bản số chương hay lượt xem.
       </div>
       <div class="arch-box">
         <strong>2. 4 Chiều Data Quality &amp; Reconciliation</strong>
@@ -356,7 +356,7 @@ details.arch summary{cursor:pointer;font-weight:650;color:var(--ink)}
       </div>
       <div class="arch-box">
         <strong>4. Serving Layer &amp; Snapshot Caching</strong>
-        Refresh nền theo cơ chế stale-while-revalidate (TTL 15 phút), tính sẵn tóm tắt theo nhóm và báo cáo HTML/SVG trong bộ nhớ để phân trang <code>/view</code> đạt độ trễ thấp mà không đánh vào PostgreSQL mỗi lượt mở trang.
+        Refresh nền theo cơ chế stale-while-revalidate (TTL 60 phút), tính sẵn tóm tắt theo nhóm và báo cáo HTML/SVG trong bộ nhớ để phân trang <code>/view</code> đạt độ trễ thấp mà không đánh vào PostgreSQL mỗi lượt mở trang.
       </div>
     </div>
   </details>
@@ -933,7 +933,7 @@ function draw(data) {
   // Telemetry pills
   el('pill-query').textContent = `SQL: ${tel.query_ms !== null && tel.query_ms !== undefined ? fmtDec(tel.query_ms, 1) + ' ms' : 'cached'}`;
   el('pill-build').textContent = `Build: ${tel.build_ms !== null && tel.build_ms !== undefined ? fmtDec(tel.build_ms, 1) + ' ms' : '—'}`;
-  el('pill-ttl').textContent = `TTL: ${tel.ttl_seconds ? Math.round(tel.ttl_seconds / 60) + 'm' : '15m'}`;
+  el('pill-ttl').textContent = `TTL: ${tel.ttl_seconds ? Math.round(tel.ttl_seconds / 60) + 'm' : '60m'}`;
 
   // Empty live catalog helper
   el('empty-banner').classList.toggle('show', currentSource === 'published' && s.total === 0 && !el('status').value && !el('genre').value);
@@ -1062,7 +1062,7 @@ async function load() {
 
   const srcText = currentSource === 'demo'
     ? 'Bộ dữ liệu Demo (40 truyện · 6 thể loại · 8 tháng cohort)'
-    : 'Catalog MyTruyen · truyện đã xuất bản · tự động làm mới mỗi 15 phút';
+    : 'Catalog MyTruyen · truyện đã xuất bản · tự động làm mới mỗi 60 phút';
   el('source').textContent = `${srcText} · Snapshot lúc ${new Date(data.generated_at).toLocaleString('vi-VN')}`;
   el('notice').textContent = '';
   draw(data);

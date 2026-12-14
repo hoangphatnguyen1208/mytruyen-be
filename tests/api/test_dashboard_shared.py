@@ -75,7 +75,7 @@ async def test_four_workers_build_the_snapshot_once(monkeypatch):
     assert len(builds) == 1
     assert len({snapshot.data for snapshot, _ in results}) == 1
     # Whoever loads it keeps it only for as long as the shared copy lives.
-    assert sorted(ttl for _, ttl in results) == [401, 401, 401, 900]
+    assert sorted(ttl for _, ttl in results) == [401, 401, 401, router.PUBLIC_TTL]
 
 
 async def test_worker_builds_its_own_snapshot_when_redis_is_down(monkeypatch):

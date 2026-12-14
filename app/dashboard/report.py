@@ -11,7 +11,9 @@ from sqlalchemy import text
 logger = logging.getLogger(__name__)
 
 
-# Pre-aggregate child tables to book grain before joining dimensions so M:N links never fan out.
+# Pre-aggregate child tables to book grain before joining so they never fan out.
+# Stored contents are counted from chapter_content, not by probing it for every chapter: cheap while
+# that table is small. Once it holds most chapters, keep per-book totals instead of counting here.
 def catalog_query(public_only=False):
     chapter_filter = "WHERE c.published" if public_only else ""
     book_filter = "WHERE b.published" if public_only else ""
@@ -22,22 +24,17 @@ def catalog_query(public_only=False):
             count(*) AS actual,
             coalesce(sum(c.word_count), 0) AS actual_words,
             coalesce(min(c."index"), 0) AS min_chapter_index,
-            coalesce(max(c."index"), 0) AS max_chapter_index,
-            sum(CASE WHEN cc.id IS NULL THEN 1 ELSE 0 END) AS missing_content_chapters
+            coalesce(max(c."index"), 0) AS max_chapter_index
         FROM chapter c
-        LEFT JOIN chapter_content cc ON cc.chapter_id = c.id
         {chapter_filter}
         GROUP BY c.book_id
     ),
-    genre_totals AS (
-        SELECT bg.book_id, count(*) AS genre_count
-        FROM book_genre_link bg
-        GROUP BY bg.book_id
-    ),
-    tag_totals AS (
-        SELECT bt.book_id, count(*) AS tag_count
-        FROM book_tag_link bt
-        GROUP BY bt.book_id
+    content_totals AS (
+        SELECT c.book_id, count(*) AS stored
+        FROM chapter_content cc
+        JOIN chapter c ON c.id = cc.chapter_id
+        {chapter_filter}
+        GROUP BY c.book_id
     )
     SELECT
         b.id,
@@ -51,14 +48,10 @@ def catalog_query(public_only=False):
         coalesce(c.actual_words, 0) AS actual_words,
         coalesce(c.min_chapter_index, 0) AS min_chapter_index,
         coalesce(c.max_chapter_index, 0) AS max_chapter_index,
-        coalesce(c.missing_content_chapters, 0) AS missing_content_chapters,
-        coalesce(g.genre_count, 0) AS genre_count,
-        coalesce(t.tag_count, 0) AS tag_count,
+        coalesce(c.actual, 0) - coalesce(t.stored, 0) AS missing_content_chapters,
         b.view_count,
         b.bookmark_count,
-        b.review_count,
         b.average_rating,
-        b.chapter_per_week,
         b.published,
         b.created_at,
         b.published_at,
@@ -66,8 +59,7 @@ def catalog_query(public_only=False):
         b.updated_at
     FROM book b
     LEFT JOIN chapter_totals c ON c.book_id = b.id
-    LEFT JOIN genre_totals g ON g.book_id = b.id
-    LEFT JOIN tag_totals t ON t.book_id = b.id
+    LEFT JOIN content_totals t ON t.book_id = b.id
     LEFT JOIN book_status s ON s.id = b.status_id
     {book_filter}
     ORDER BY b.id
@@ -182,13 +174,12 @@ def _iso_or_none(value):
 
 
 def build_report(rows, source, *, genre_map=None, pipeline=None, query_ms=None, generated_at=None):
-    genre_map = genre_map or {}
     books = []
     for raw in rows:
         book = dict(raw)
         book_id = book["id"]
         if "genres" not in book:
-            book["genres"] = list(genre_map.get(book_id, ()))
+            book["genres"] = list((genre_map or {}).get(book_id, ()))
         for ts_field in ("created_at", "published_at", "new_chap_at", "updated_at"):
             if ts_field in book:
                 book[ts_field] = _iso_or_none(book[ts_field])
@@ -211,10 +202,8 @@ def build_report(rows, source, *, genre_map=None, pipeline=None, query_ms=None, 
             issues.append("author")
         if book.pop("missing_synopsis", False):
             issues.append("synopsis")
-        if "genre_count" in book:
-            genre_count = int(book["genre_count"] or 0)
-            if genre_count == 0 and not book["genres"]:
-                issues.append("genre")
+        if genre_map is not None and not book["genres"]:
+            issues.append("genre")
         if book["recorded"] != book["actual"]:
             issues.append("count")
         if "recorded_words" in book and "actual_words" in book:
@@ -323,13 +312,9 @@ def demo_report():
             min_chapter_index=1 if actual > 0 else 0,
             max_chapter_index=(actual + index_gap) if actual > 0 else 0,
             missing_content_chapters=missing_content,
-            genre_count=len(genres),
-            tag_count=max(1, len(genres) + 1),
             view_count=views,
             bookmark_count=bookmarks,
-            review_count=max(0, bookmarks // 120),
             average_rating=rating,
-            chapter_per_week=7 if status == "Đang ra" and updated_days_ago <= 14 else 0,
             published=True,
             missing_author=missing_author,
             missing_synopsis=missing_synopsis,

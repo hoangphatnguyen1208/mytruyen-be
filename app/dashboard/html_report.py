@@ -300,7 +300,7 @@ thead{{background:#eef6f4}}@media print{{body{{padding:0;font-size:11px}}tr,figu
 </tr></thead><tbody>{''.join(details) or '<tr><td colspan="6">Không có truyện cần rà soát.</td></tr>'}</tbody></table></div>
 
 <h2>6. Ghi chú kiến trúc &amp; phương pháp</h2>
-<p>Đơn vị quan sát gốc (grain) là 1 truyện. Các bảng con (<code>chapter</code>, <code>chapter_content</code>, <code>book_genre_link</code>, <code>book_tag_link</code>) được gom nhóm trước bằng CTE ở mức <code>book_id</code>; quan hệ N-N với thể loại được truy vấn tách biệt để tránh fan-out khi đếm chương hoặc lượt xem.
+<p>Đơn vị quan sát gốc (grain) là 1 truyện. Các bảng con (<code>chapter</code>, <code>chapter_content</code>) được gom nhóm trước bằng CTE ở mức <code>book_id</code>; quan hệ N-N với thể loại được truy vấn tách biệt để tránh fan-out khi đếm chương hoặc lượt xem.
 Tukey IQR đánh dấu ngoại lệ ngoài [Q1 − 1,5 × IQR; Q3 + 1,5 × IQR] trên nhóm cùng trạng thái có n ≥ 8.
 Đồng bộ vector đối chiếu trực tiếp <code>mytruyen_search.source_books</code> với <code>mytruyen_search.book_embedding.content_hash = md5(document)</code> và tồn đọng bảng <code>embedding_outbox</code>.</p>
 </main></html>"""
