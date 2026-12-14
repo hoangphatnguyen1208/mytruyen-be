@@ -1,5 +1,6 @@
 import pytest
 
+from app.dashboard import eda
 from app.dashboard.eda import analyze, describe, lorenz_and_gini, spearman_corr
 from app.dashboard.html_report import render_snapshot
 from app.dashboard.report import build_report, demo_report
@@ -100,6 +101,16 @@ def test_demo_data_platform_metrics_and_cohorts():
     assert profile["freshness"]["ongoing_total"] > 0
     assert profile["freshness"]["ongoing_stale_30d"] > 0
     assert profile["scatter"]["spearman_chapters_views"] > 0.7
+
+
+def test_missing_chapter_texts_lower_the_score_only_when_enabled(monkeypatch):
+    books = demo_report()["books"]
+    stored = [{**book, "missing_content_chapters": 0} for book in books]
+    missing = [{**book, "missing_content_chapters": book["actual"]} for book in books]
+    assert analyze(missing)["dq"] == analyze(stored)["dq"]
+
+    monkeypatch.setattr(eda, "SCORE_CHAPTER_CONTENT", True)
+    assert analyze(missing)["dq"]["score"] < analyze(stored)["dq"]["score"]
 
 
 def test_paging_uses_full_catalog_for_statistics_and_supports_genre_search():

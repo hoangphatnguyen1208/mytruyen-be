@@ -25,6 +25,10 @@ RULE_DIMENSIONS = {
     "validity": ("Tính hợp lệ", ("zero_chapters", "outlier"), 0.20),
 }
 
+# Off while no chapter text is stored: every chapter would count as missing and only lower the score.
+# Set to True once texts are loaded; the score and the dashboard card use it again.
+SCORE_CHAPTER_CONTENT = False
+
 ONGOING_STATUSES = {"đang ra", "ongoing", "đang cập nhật"}
 DRIFT_BUCKETS = ("≤ -11", "-10..-2", "-1", "0 (Khớp)", "+1", "+2..+10", "≥ +11")
 FRESHNESS_BUCKETS = ("≤ 7 ngày", "8–30 ngày", "31–90 ngày", "> 90 ngày", "Không rõ")
@@ -192,7 +196,7 @@ def _dq_dimensions(books, orphan_chapters, total_chapters):
             rule_set = set(rule_keys)
             failed = sum(1 for b in books if rule_set.intersection(b["issues"]))
             pass_rate = 100.0 * (n - failed) / n
-            if key == "integrity" and total_chapters > 0:
+            if SCORE_CHAPTER_CONTENT and key == "integrity" and total_chapters > 0:
                 content_rate = 100.0 * (total_chapters - orphan_chapters) / total_chapters
                 pass_rate = 0.7 * pass_rate + 0.3 * content_rate
         pass_rate = round(pass_rate, 1)
@@ -475,6 +479,7 @@ def analyze(books, *, now=None):
             "total_chapters": total_chapters,
             "orphan_content_chapters": orphan_content_chapters,
             "content_completeness_pct": content_completeness,
+            "content_scored": SCORE_CHAPTER_CONTENT,
             "word_reconciled_pct": word_reconciled_pct,
         },
         "totals": {
