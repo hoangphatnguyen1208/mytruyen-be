@@ -3,7 +3,7 @@ from app.core.config import settings
 from app.dashboard import router as dashboard_router
 from app.dashboard.report import catalog_query
 from app.main import app
-from app.models import BookGenre, Chapter, Genre
+from app.models import BookGenre, Chapter, ChapterContent, Genre
 
 
 async def test_demo_is_public_and_live_data_is_private(client):
@@ -88,6 +88,7 @@ async def test_index_gap_and_word_drift_detection(
         word_count=1500,
         published=True,
     ))
+    db_session.add(ChapterContent(chapter_id=test_chapter.id, content="Chapter 1 text"))
     await db_session.commit()
 
     app.dependency_overrides[get_current_admin] = lambda: test_admin
@@ -100,6 +101,7 @@ async def test_index_gap_and_word_drift_detection(
     book, = response.json()["books"]
     assert book["actual"] == 2
     assert book["actual_words"] == 3000
+    assert book["missing_content_chapters"] == 1
     assert "word_drift" in book["issues"]
     assert "index_gap" in book["issues"]
 
@@ -126,7 +128,8 @@ async def test_public_catalog_excludes_unpublished_books_and_chapters(
     assert payload["source"] == "published"
     assert payload["telemetry"]["books_scanned"] == 1
     book, = payload["books"]
-    assert (book["id"], book["actual"]) == (test_book.id, 1)
+    assert (book["id"], book["actual"], book["missing_content_chapters"]) == (test_book.id, 1, 1)
+    assert "genre" in book["issues"]
 
     html = await client.get(f"{settings.API_V1_STR}/dashboard/report")
     assert html.status_code == 200

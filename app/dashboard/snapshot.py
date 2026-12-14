@@ -130,7 +130,7 @@ def unpack_snapshot(packed):
     return _assemble(json.loads(report), computed["summaries"], computed["html"], report)
 
 
-def build_snapshot_from_report(report, *, ttl_seconds=900):
+def build_snapshot_from_report(report, *, ttl_seconds=3600):
     started = perf_counter()
     books = report["books"]
     groups = defaultdict(list)
@@ -155,7 +155,7 @@ def build_snapshot_from_report(report, *, ttl_seconds=900):
     return _assemble(report, summaries, html_doc, JSONResponse(report).body)
 
 
-def build_snapshot(rows, *, genre_map=None, pipeline=None, query_ms=None, ttl_seconds=900):
+def build_snapshot(rows, *, genre_map=None, pipeline=None, query_ms=None, ttl_seconds=3600):
     report = build_report(
         rows,
         "published",
