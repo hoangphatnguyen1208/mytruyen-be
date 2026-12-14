@@ -348,7 +348,7 @@ details.arch summary{cursor:pointer;font-weight:650;color:var(--ink)}
       </div>
       <div class="arch-box">
         <strong>2. 4 Chiều Data Quality &amp; Reconciliation</strong>
-        Đo đồng thời Completeness (tác giả, mô tả, thể loại), Consistency (đối soát <code>chapter_count</code> &amp; <code>word_count</code>), Integrity (đứt quãng <code>chapter.index</code>, chương thiếu <code>chapter_content</code>) và Validity (xuất bản 0 chương, ngoại lệ Tukey IQR nhóm n ≥ 8).
+        Đo đồng thời Completeness (tác giả, mô tả, thể loại), Consistency (đối soát <code>chapter_count</code> &amp; <code>word_count</code>), Integrity (đứt quãng <code>chapter.index</code>; tạm chưa tính chương thiếu <code>chapter_content</code>) và Validity (xuất bản 0 chương, ngoại lệ Tukey IQR nhóm n ≥ 8).
       </div>
       <div class="arch-box">
         <strong>3. Downstream CDC &amp; Vector Index Sync</strong>
@@ -835,7 +835,11 @@ function renderPipeline(pipeline, storage) {
     addNode('Source Books (Published)', num(pipeline.source_books), `Đã index: ${fmtDec(pipeline.coverage_pct)}%`);
     addNode('Vector Fresh / Stale', `${num(pipeline.indexed_fresh)} / ${num(pipeline.indexed_stale)}`, `Thiếu vector: ${num(pipeline.missing_embedding)} · Mồ côi: ${num(pipeline.orphan_embeddings)}`);
     addNode('Outbox Backlog (CDC)', pipeline.outbox_pending === null ? '—' : num(pipeline.outbox_pending), 'Sự kiện chờ đẩy sang RabbitMQ');
-    addNode('Chapter Content Integrity', `${fmtDec(storage.content_completeness_pct)}%`, `Thiếu nội dung: ${num(storage.orphan_content_chapters)}/${num(storage.total_chapters)} ch · Khớp số từ: ${fmtDec(storage.word_reconciled_pct)}%`);
+    if (storage.content_scored) {
+      addNode('Chapter Content Integrity', `${fmtDec(storage.content_completeness_pct)}%`, `Thiếu nội dung: ${num(storage.orphan_content_chapters)}/${num(storage.total_chapters)} ch · Khớp số từ: ${fmtDec(storage.word_reconciled_pct)}%`);
+    } else {
+      addNode('Word Count Reconciliation', `${fmtDec(storage.word_reconciled_pct)}%`, 'Tỷ lệ truyện khớp tổng số từ');
+    }
 
     const total = Math.max(1, pipeline.source_books);
     const segs = [
@@ -858,7 +862,7 @@ function renderPipeline(pipeline, storage) {
   } else {
     el('pipe-status-badge').textContent = 'Chế độ cục bộ / chưa bật pgvector';
     el('pipe-desc').textContent = (pipeline && pipeline.reason) || 'Không khả dụng trên DB hiện tại.';
-    addNode('Chapter Content Integrity', `${fmtDec(storage.content_completeness_pct)}%`, `Thiếu nội dung: ${num(storage.orphan_content_chapters)}/${num(storage.total_chapters)} chương`);
+    if (storage.content_scored) addNode('Chapter Content Integrity', `${fmtDec(storage.content_completeness_pct)}%`, `Thiếu nội dung: ${num(storage.orphan_content_chapters)}/${num(storage.total_chapters)} chương`);
     addNode('Word Count Reconciliation', `${fmtDec(storage.word_reconciled_pct)}%`, 'Tỷ lệ truyện khớp tổng số từ');
     addNode('pgvector Sync', 'N/A', 'Bật trên PostgreSQL có schema mytruyen_search');
     addNode('Outbox Queue', 'N/A', 'Theo dõi tồn đọng CDC khi chạy production');
