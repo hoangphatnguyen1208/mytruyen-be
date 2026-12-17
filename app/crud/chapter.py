@@ -124,3 +124,43 @@ async def delete_chapter_content(session: AsyncSession, content_id: int) -> bool
     await session.delete(content)
     await session.commit()
     return True
+
+
+async def get_adjacent_chapter_indices(
+    session: AsyncSession, book_id: int, chapter_index: int
+) -> tuple[int | None, int | None]:
+    prev_stmt = select(func.max(Chapter.index)).where(
+        Chapter.book_id == book_id,
+        Chapter.published == True,
+        Chapter.index < chapter_index,
+    )
+    next_stmt = select(func.min(Chapter.index)).where(
+        Chapter.book_id == book_id,
+        Chapter.published == True,
+        Chapter.index > chapter_index,
+    )
+    prev_index = (await session.exec(prev_stmt)).first()
+    next_index = (await session.exec(next_stmt)).first()
+    return prev_index, next_index
+
+
+async def backfill_chapter_source_ids(
+    session: AsyncSession, book_id: int, index_to_source_id: dict[int, int]
+) -> int:
+    if not index_to_source_id:
+        return 0
+    statement = select(Chapter).where(
+        Chapter.book_id == book_id,
+        Chapter.source_id.is_(None),
+    )
+    result = await session.exec(statement)
+    updated_count = 0
+    for chapter in result.all():
+        source_id = index_to_source_id.get(chapter.index)
+        if source_id is not None:
+            chapter.source_id = source_id
+            session.add(chapter)
+            updated_count += 1
+    if updated_count > 0:
+        await session.commit()
+    return updated_count

@@ -66,6 +66,20 @@ async def get_client():
 
 ClientDep: TypeAlias = Annotated[AsyncClient, Depends(get_client)]
 
+async def get_source_client(request: Request):
+    client = getattr(request.app.state, "source_client", None)
+    if client is not None:
+        yield client
+        return
+    async with AsyncClient(
+        base_url=settings.SOURCE_API_URL.rstrip("/"),
+        timeout=settings.SOURCE_API_TIMEOUT_SECONDS,
+        follow_redirects=True,
+    ) as fallback_client:
+        yield fallback_client
+
+SourceClientDep: TypeAlias = Annotated[AsyncClient, Depends(get_source_client)]
+
 async def get_rabbitmq_channel(request: Request):
     return request.app.state.rabbitmq_channel
 

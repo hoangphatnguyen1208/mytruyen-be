@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     PROJECT_NAME: str
 
     SEARCH_HARNESS_URL: str = "http://search-harness:8091"
+    SOURCE_API_URL: str = "https://backend.metruyencv.com/api"
+    SOURCE_API_TIMEOUT_SECONDS: float = 15.0
     API_V1_STR: str
     API_V2_STR: str
     POSTGRES_SERVER: str

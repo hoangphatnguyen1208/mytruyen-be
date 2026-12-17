@@ -1,6 +1,6 @@
 from sqlmodel import SQLModel, Field, Relationship
 import uuid
-from sqlalchemy import Column, DateTime, func, MetaData, Index, UniqueConstraint
+from sqlalchemy import BigInteger, Column, DateTime, func, MetaData, Index, UniqueConstraint
 from datetime import datetime, timezone
 from enum import Enum
 from sqlalchemy.dialects.postgresql import JSONB
@@ -178,6 +178,7 @@ class Chapter(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     creator_id: uuid.UUID = Field(foreign_key="user.id", nullable=False, index=True, ondelete="CASCADE")
     book_id: int = Field(foreign_key="book.id", nullable=False, index=True, ondelete="CASCADE")
+    source_id: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
     name: str = Field(index=True, nullable=False)
     index: int = Field(nullable=False)
     word_count: int = Field(default=0, nullable=False)

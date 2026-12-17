@@ -1,8 +1,14 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response as FastAPIResponse, status
 
 from app.schema.chapter import ChapterCreate, ChapterRegister, ChapterPublic, ChapterUpdate
-from app.schema.chapter import ChapterContentCreate, ChapterContentRegister, ChapterContentPublic, ChapterContentUpdate
-from app.api.deps import CurrentAdmin, SessionDep
+from app.schema.chapter import (
+    ChapterContentCreate,
+    ChapterContentRegister,
+    ChapterContentPublic,
+    ChapterContentUpdate,
+    ChapterSourceContentPublic,
+)
+from app.api.deps import CurrentAdmin, SessionDep, SourceClientDep
 from app.schema.response import Response, ResponseList, ResponsePage
 
 from app.service import chapter as service_chapter
@@ -112,3 +118,43 @@ async def update_chapter_content_by_slug(session: SessionDep, book_slug: str, in
 async def delete_chapter_content_by_slug(session: SessionDep, book_slug: str, index: int, current_admin: CurrentAdmin) -> Response[None]:
     await service_chapter.delete_chapter_content_by_slug(session, book_slug, index)
     return Response(status_code=200, success=True, message="Chapter content deleted successfully", data=None)
+
+
+@router.get("/source-content/id/{book_id}/{index}", response_model=Response[ChapterSourceContentPublic])
+async def get_chapter_source_content(
+    session: SessionDep,
+    source_client: SourceClientDep,
+    book_id: int,
+    index: int,
+    response: FastAPIResponse,
+) -> Response[ChapterSourceContentPublic]:
+    source_content = await service_chapter.get_chapter_source_content_by_book_id_and_index(
+        session, source_client, book_id, index
+    )
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return Response(
+        status_code=200,
+        success=True,
+        message="Chapter source content retrieved successfully",
+        data=source_content,
+    )
+
+
+@router.get("/source-content/slug/{book_slug}/{index}", response_model=Response[ChapterSourceContentPublic])
+async def get_chapter_source_content_by_slug(
+    session: SessionDep,
+    source_client: SourceClientDep,
+    book_slug: str,
+    index: int,
+    response: FastAPIResponse,
+) -> Response[ChapterSourceContentPublic]:
+    source_content = await service_chapter.get_chapter_source_content_by_book_slug_and_index(
+        session, source_client, book_slug, index
+    )
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return Response(
+        status_code=200,
+        success=True,
+        message="Chapter source content retrieved successfully",
+        data=source_content,
+    )
