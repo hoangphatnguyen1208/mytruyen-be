@@ -7,6 +7,7 @@ class ChapterBase(SQLModel):
     name: str
     word_count: int
     published: bool
+    source_id: int | None = None
 
 class ChapterRegister(ChapterBase):
     id: int | None = None
@@ -22,6 +23,7 @@ class ChapterUpdate(ChapterBase):
     name: str | None = None
     published: bool | None = None
     word_count: int | None = None
+    source_id: int | None = None
 
 class ChapterPublic(ChapterBase):
     id: int
@@ -48,3 +50,17 @@ class ChapterContentPublic(ChapterContentBase):
     id: int
     created_at: datetime
     updated_at: datetime
+
+
+class ChapterSourceContentPublic(SQLModel):
+    chapter_id: int
+    book_id: int
+    index: int
+    name: str
+    source_id: int
+    encrypted_content: str | None = None
+    encryption: str = "metruyencv-api-v1"
+    is_locked: bool = False
+    unlock_price: int = 0
+    prev_index: int | None = None
+    next_index: int | None = None
