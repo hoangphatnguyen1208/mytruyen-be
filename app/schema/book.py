@@ -7,6 +7,7 @@ from app.schema.author import AuthorPublic
 from app.schema.book_status import BookStatusPublic
 
 from datetime import datetime
+from typing import Literal
 import uuid
 
 class BookBase(SQLModel):
@@ -50,6 +51,7 @@ class BookPublic(BookBase):
     created_at: datetime
     updated_at: datetime
     published_at: datetime | None
+    last_checked_at: datetime | None = None
     
     author: AuthorPublic | None
     creator: UserPublic
@@ -87,6 +89,20 @@ class BookUpdate(SQLModel):
     review_count: int | None = None
     average_rating: float | None = None
     bookmark_count: int | None = None
+    last_checked_at: datetime | None = None
+
+
+class BookCheckUpdatePublic(SQLModel):
+    book_id: int
+    status: Literal["updated", "up_to_date", "cooldown", "not_found_on_source"]
+    added_chapters: int = 0
+    chapter_count: int
+    word_count: int
+    status_name: str | None = None
+    new_chap_at: datetime | None = None
+    last_checked_at: datetime | None = None
+    latest_chapter_index: int | None = None
+    retry_after_seconds: int = 0
 
 
 
