@@ -2,12 +2,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response as HTTPResponse, status
 from time import perf_counter
-from app.api.deps import SessionDep, CurrentAdmin, ClientDep
+from app.api.deps import SessionDep, CurrentAdmin, ClientDep, SourceClientDep
 
 from app.crud import book as crud_book
 from app.service import book as service_book
 
-from app.schema.book import BookPublic, BookUpdate, BookRegister, LatestBook
+from app.schema.book import (
+    BookCheckUpdatePublic,
+    BookPublic,
+    BookRegister,
+    BookUpdate,
+    LatestBook,
+)
 from app.schema.response import Response, ResponseList, ResponsePage
 
 router = APIRouter(prefix="/books", tags=["book"])
@@ -68,10 +74,24 @@ async def delete_book(book_id: int, session: SessionDep, current_admin: CurrentA
     await service_book.delete_book_by_id(session, book_id)
     return Response(status_code=200, success=True, message="Book deleted successfully", data=None)
 
+@router.post("/id/{book_id}/check-update", response_model=Response[BookCheckUpdatePublic])
+async def check_book_update_by_id(
+    book_id: int, session: SessionDep, source_client: SourceClientDep
+):
+    result = await service_book.check_book_update_by_id(session, source_client, book_id)
+    return Response(status_code=200, success=True, message="Book update check completed", data=result)
+
 @router.get("/slug/{slug}", response_model=Response[BookPublic])
 async def get_book_by_slug(slug: str, session: SessionDep):
     db_book = await service_book.get_book_by_slug(session, slug)
     return Response(status_code=200, success=True, message="Book retrieved successfully", data=db_book)
+
+@router.post("/slug/{slug}/check-update", response_model=Response[BookCheckUpdatePublic])
+async def check_book_update_by_slug(
+    slug: str, session: SessionDep, source_client: SourceClientDep
+):
+    result = await service_book.check_book_update_by_slug(session, source_client, slug)
+    return Response(status_code=200, success=True, message="Book update check completed", data=result)
 
 @router.patch("/slug/{slug}", response_model=Response[BookPublic])
 async def update_book(slug: str, session: SessionDep, current_admin: CurrentAdmin, book: BookUpdate):

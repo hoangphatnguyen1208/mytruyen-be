@@ -1,9 +1,12 @@
+from datetime import datetime, timezone
+
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel import func, select
 from sqlalchemy import case
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import selectinload
 
-from app.models import Author, Book, BookGenre, Genre, Tag
+from app.models import Author, Book, BookGenre, Chapter, Genre, Tag
 from app.schema.book import BookCreate, BookUpdate, LatestBook
 
 async def create_book(session: AsyncSession, book_create: BookCreate) -> Book:
@@ -106,6 +109,8 @@ async def update_book(session: AsyncSession, book_id: int, book: BookUpdate) -> 
     book_data = book.model_dump()
     book_data = {k: v for k, v in book_data.items() if k in book.model_fields_set}
     current_book = await get_book_by_id(session, book_id)
+    if "last_checked_at" not in book_data:
+        book_data["last_checked_at"] = datetime.now(timezone.utc)
     current_book.sqlmodel_update(book_data)
     if 'genre_ids' in book_data:
         genres = await session.exec(select(Genre).where(Genre.id.in_(book_data['genre_ids'])))
@@ -117,6 +122,59 @@ async def update_book(session: AsyncSession, book_id: int, book: BookUpdate) -> 
     await session.commit()
     await session.refresh(current_book)
     return current_book
+
+
+async def get_book_chapter_summary(
+    session: AsyncSession, book_id: int
+) -> tuple[int, int | None]:
+    result = await session.exec(
+        select(func.count(Chapter.id), func.max(Chapter.index)).where(
+            Chapter.book_id == book_id
+        )
+    )
+    count, max_index = result.one()
+    return int(count or 0), int(max_index) if max_index is not None else None
+
+
+async def get_book_chapter_indices(
+    session: AsyncSession, book_id: int
+) -> dict[int, Chapter]:
+    result = await session.exec(select(Chapter).where(Chapter.book_id == book_id))
+    return {chapter.index: chapter for chapter in result.all()}
+
+
+async def insert_missing_chapters(
+    session: AsyncSession, rows: list[dict]
+) -> int:
+    if not rows:
+        return 0
+    bind = session.get_bind()
+    dialect_name = bind.dialect.name if bind is not None else ""
+    inserted = 0
+    batch_size = 500
+    for start in range(0, len(rows), batch_size):
+        batch = rows[start : start + batch_size]
+        if dialect_name == "postgresql":
+            stmt = (
+                postgresql.insert(Chapter)
+                .values(batch)
+                .on_conflict_do_nothing(index_elements=["book_id", "index"])
+            )
+            res = await session.exec(stmt)
+            inserted += int(res.rowcount or 0)
+        elif dialect_name == "sqlite":
+            stmt = (
+                sqlite.insert(Chapter)
+                .values(batch)
+                .on_conflict_do_nothing(index_elements=["book_id", "index"])
+            )
+            res = await session.exec(stmt)
+            inserted += int(res.rowcount or 0)
+        else:
+            for row in batch:
+                session.add(Chapter(**row))
+            inserted += len(batch)
+    return inserted
 
 async def delete_book(session: AsyncSession, book_id: int) -> bool:
     book = await get_book_by_id(session, book_id)
